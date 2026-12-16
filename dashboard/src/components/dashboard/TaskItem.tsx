@@ -17,9 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { DeadlineType, Project, StarBucket, Task } from "@/lib/dashboard-types";
-import { DEADLINE_TYPES, HATS, URGENCY_META } from "@/lib/dashboard-types";
-import { DEADLINE_ICONS } from "@/lib/deadline-icons";
+import type { Project, StarBucket, Task } from "@/lib/dashboard-types";
+import { HATS } from "@/lib/dashboard-types";
+import { pillColor, projectColor } from "@/lib/project-colors";
 import { useDashboard } from "@/lib/dashboard-store";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -98,20 +98,25 @@ function DueChipBadge({
   chip,
   large,
   className,
+  onColor,
 }: {
   chip: NonNullable<ReturnType<typeof dueChipFor>>;
   large: boolean;
   className?: string;
+  // Text color class of the bar underneath; solid chips then turn white.
+  onColor?: string;
 }) {
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide",
         large && "px-2.5 text-xs",
-        chip.kind === "soon" && "border-[1.5px] border-ink py-px text-ink",
-        chip.kind === "today" && "bg-ink text-background",
-        chip.kind === "overdue" &&
-          "mr-0.5 animate-due-pulse bg-ink text-background outline-2 outline-offset-2 outline-ink",
+        chip.kind === "soon" && "border-[1.5px] border-current py-px",
+        chip.kind === "today" && (onColor ? cn("bg-white", onColor) : "bg-ink text-background"),
+        chip.kind === "overdue" && [
+          "mr-0.5 animate-due-pulse outline-2 outline-offset-2",
+          onColor ? cn("bg-white outline-white", onColor) : "bg-ink text-background outline-ink",
+        ],
         className,
       )}
     >
@@ -131,23 +136,6 @@ const TILE_STYLES = {
   today: "border-ink bg-ink text-background",
   overdue: "animate-due-pulse border-ink bg-ink text-background outline-2 outline-offset-2 outline-ink",
 } as const;
-
-// Large icon at the left of the row, about as tall as a task pill, showing
-// which kind of deadline this is (exam / assignment / project).
-function DeadlineBadge({ type }: { type: DeadlineType }) {
-  const Icon = DEADLINE_ICONS[type];
-  const label = DEADLINE_TYPES.find((d) => d.id === type)?.label ?? type;
-  return (
-    <div
-      role="img"
-      aria-label={label}
-      title={label}
-      className="flex h-7 w-7 shrink-0 items-center justify-center text-ink sm:h-10 sm:w-10"
-    >
-      <Icon className="h-6 w-6 sm:h-[34px] sm:w-[34px]" />
-    </div>
-  );
-}
 
 function DeadlineTile({
   tier,
@@ -195,7 +183,9 @@ export function TaskItem({
   const togglePin = useDashboard((s) => s.togglePin);
   const addTask = useDashboard((s) => s.addTask);
   const allTasks = useDashboard((s) => s.tasks);
-  const u = URGENCY_META[task.urgency];
+  // The bar is drawn in the color of the task's project (or CHI goal).
+  const colorProject = useDashboard((s) => s.projects.find((p) => p.id === task.projectId));
+  const barText = colorProject ? projectColor(colorProject).text : undefined;
 
   const subtasks = useMemo(
     () => allTasks.filter((t) => t.parentTaskId === task.id),
@@ -268,12 +258,11 @@ export function TaskItem({
   const dueChip = dueChipFor(days, task.completed);
 
   // Countdown tile for any task with a date (Priority view only). It counts
-  // down to the recurrence end date for a typed task or a "daily until due"
-  // series, and to the task's own due date otherwise.
+  // down to the recurrence end date for a "daily until due" series, and to
+  // the task's own due date otherwise.
   const rec = task.recurrence;
   const isDailyUntil = rec?.freq === "daily" && rec.interval === 1 && !!rec.until;
-  const deadlineDate =
-    task.deadlineType || isDailyUntil ? (rec?.until ?? task.dueDate) : task.dueDate;
+  const deadlineDate = isDailyUntil ? rec?.until : task.dueDate;
   const deadlineDays = deadlineDate ? differenceInCalendarDays(parseISO(deadlineDate), new Date()) : null;
   const deadlineTier =
     deadlineDays === null
@@ -285,8 +274,6 @@ export function TaskItem({
           : deadlineDays <= 3
             ? "soon"
             : "far";
-  // The icon needs a Type; the countdown tile only needs a date to count to.
-  const showDeadlineIcon = large && !task.completed && !!task.deadlineType;
   const showDeadlineTile = large && !task.completed && deadlineTier !== null;
   const hatLabel = chi ? undefined : HATS.find((h) => h.id === task.hat)?.label;
 
@@ -396,17 +383,14 @@ export function TaskItem({
             )}
           </div>
 
-          {showDeadlineIcon && task.deadlineType && <DeadlineBadge type={task.deadlineType} />}
-
           <div
             className={cn(
               "min-w-0 flex-1 rounded-full px-3 py-1.5",
               large && "px-4 py-2",
-              u.dot,
-              u.pillText,
+              pillColor(colorProject),
               task.completed && "opacity-50",
             )}
-            aria-label={`${u.label} urgency`}
+            aria-label={colorProject ? `Project: ${colorProject.name}` : "No project"}
           >
             <div className="flex min-w-0 items-center justify-between gap-2">
               <p
@@ -421,12 +405,18 @@ export function TaskItem({
               {dueChip ? (
                 // On phones the Priority view moves the chip under the name
                 // (below) so the name keeps its room.
-                <DueChipBadge chip={dueChip} large={large} className={large ? "hidden sm:inline-flex" : undefined} />
+                <DueChipBadge
+                  chip={dueChip}
+                  large={large}
+                  onColor={barText}
+                  className={large ? "hidden sm:inline-flex" : undefined}
+                />
               ) : (
                 hatLabel && (
                   <span
                     className={cn(
-                      "shrink-0 text-[10px] uppercase tracking-wide opacity-70",
+                      "shrink-0 text-[10px] uppercase tracking-wide",
+                      !colorProject && "opacity-70",
                       large && "text-xs",
                     )}
                   >
@@ -437,14 +427,15 @@ export function TaskItem({
             </div>
             {large && dueChip && (
               <div className="mt-1 sm:hidden">
-                <DueChipBadge chip={dueChip} large />
+                <DueChipBadge chip={dueChip} large onColor={barText} />
               </div>
             )}
             {(project || dueLabel || (dueChip && hatLabel)) && (
               <div
                 className={cn(
-                  "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] opacity-80",
+                  "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]",
                   large && "text-xs",
+                  !colorProject && "opacity-80",
                 )}
               >
                 {dueChip && hatLabel && (

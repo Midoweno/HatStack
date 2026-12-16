@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { useDashboard } from "@/lib/dashboard-store";
 import type { Hat, Project } from "@/lib/dashboard-types";
+import { nextColor, projectColor } from "@/lib/project-colors";
+import { ColorPicker } from "@/components/ColorPicker";
 import { HATS } from "@/lib/dashboard-types";
 import {
   Dialog,
@@ -38,6 +40,7 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
   const [hat, setHat] = useState<Hat>(defaultHat ?? "work");
   const [dueDate, setDueDate] = useState("");
   const [description, setDescription] = useState("");
+  const [color, setColor] = useState("pink");
 
   useEffect(() => {
     if (open) {
@@ -46,6 +49,9 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
       setHat(project?.hat ?? defaultHat ?? "work");
       setDueDate(project?.dueDate ?? "");
       setDescription(project?.description ?? "");
+      setColor(
+        project ? projectColor(project).id : nextColor(useDashboard.getState().projects, "hats"),
+      );
     }
   }, [open, project, defaultHat]);
 
@@ -58,6 +64,7 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
         hat,
         dueDate: dueDate || undefined,
         description: description.trim() || undefined,
+        color,
       });
     } else {
       addProject({
@@ -66,6 +73,7 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
         hat,
         dueDate: dueDate || undefined,
         description: description.trim() || undefined,
+        color,
       });
     }
     onOpenChange(false);
@@ -97,6 +105,10 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
                 autoFocus
               />
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Color</Label>
+            <ColorPicker value={color} onChange={setColor} />
           </div>
           <div className="space-y-1.5">
             <Label>Hat</Label>

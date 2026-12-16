@@ -4,6 +4,7 @@ import { Download, RotateCcw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/lib/dashboard-store";
 import { HATS, URGENCY_META, type Space, type Task } from "@/lib/dashboard-types";
 import { goalCurrent } from "@/lib/chi-stats";
+import { projectColor } from "@/lib/project-colors";
 import { downloadCsv } from "@/lib/csv";
 import {
   Sheet,
@@ -200,7 +201,6 @@ export function ArchiveSheet({ open, onOpenChange, space = "hats" }: Props) {
                           const project = t.projectId
                             ? projectById.get(t.projectId)
                             : undefined;
-                          const u = URGENCY_META[t.urgency];
                           return (
                             <div
                               key={t.id}
@@ -211,15 +211,14 @@ export function ArchiveSheet({ open, onOpenChange, space = "hats" }: Props) {
                                   {t.name}
                                 </p>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-faint">
-                                  <span className={cn("font-medium", u.text)}>
-                                    {u.label}
-                                  </span>
-                                  {!isChi && (
-                                    <>
-                                      <span>·</span>
-                                      <span>{hatLabel}</span>
-                                    </>
-                                  )}
+                                  <span
+                                    aria-hidden
+                                    className={cn(
+                                      "h-2.5 w-2.5 rounded-full",
+                                      project ? projectColor(project).fill : "bg-ink/20",
+                                    )}
+                                  />
+                                  {!isChi && <span>{hatLabel}</span>}
                                   {project && (
                                     <>
                                       <span>·</span>

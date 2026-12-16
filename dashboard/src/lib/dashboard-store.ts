@@ -80,6 +80,7 @@ type ProjectRow = {
   unit: string | null;
   progress: ProgressEntry[] | null;
   sort_order: number | null;
+  color: string | null;
   completed: boolean;
   completed_at: string | null;
   created_at: string;
@@ -125,6 +126,7 @@ function projectFromRow(row: ProjectRow): Project {
     unit: row.unit ?? undefined,
     progress: row.progress ?? [],
     sortOrder: row.sort_order ?? undefined,
+    color: row.color ?? undefined,
     completed: row.completed,
     completedAt: row.completed_at ? new Date(row.completed_at).getTime() : undefined,
     createdAt: new Date(row.created_at).getTime(),
@@ -146,6 +148,7 @@ function projectToRow(userId: string, p: Project): ProjectRow {
     unit: p.unit ?? null,
     progress: p.progress ?? [],
     sort_order: p.sortOrder ?? null,
+    color: p.color ?? null,
     completed: p.completed,
     completed_at: p.completedAt ? new Date(p.completedAt).toISOString() : null,
     created_at: new Date(p.createdAt).toISOString(),
@@ -164,6 +167,7 @@ function projectPatchToRow(patch: Partial<Omit<Project, "id">>) {
   if ("unit" in patch) row.unit = patch.unit ?? null;
   if ("progress" in patch) row.progress = patch.progress ?? [];
   if ("sortOrder" in patch) row.sort_order = patch.sortOrder ?? null;
+  if ("color" in patch) row.color = patch.color ?? null;
   if ("completed" in patch) row.completed = patch.completed;
   if ("completedAt" in patch)
     row.completed_at = patch.completedAt ? new Date(patch.completedAt).toISOString() : null;
@@ -299,6 +303,7 @@ interface Store extends DashboardState {
     passion?: string;
     target?: number;
     unit?: string;
+    color?: string;
   }) => Project;
   updateProject: (id: string, patch: Partial<Omit<Project, "id">>) => void;
   completeProject: (id: string) => void;
@@ -314,8 +319,8 @@ interface Store extends DashboardState {
   // After a drag in CHI: puts these tasks (in order) under a goal — or none
   // (null) for loose tasks — and saves their order.
   reorderTasks: (goalId: string | null, orderedIds: string[]) => void;
-  // Same for goals: puts them (in order) under a passion and saves the order.
-  reorderGoals: (passion: string | undefined, orderedIds: string[]) => void;
+  // Saves the order of goals; the first is the current goal.
+  reorderGoals: (orderedIds: string[]) => void;
 
   addTask: (input: {
     hat: Hat;
@@ -466,6 +471,7 @@ export const useDashboard = create<Store>()((set, get) => ({
       passion: input.passion,
       target: input.target,
       unit: input.unit,
+      color: input.color,
       progress: [],
       completed: false,
       createdAt: Date.now(),
@@ -550,17 +556,17 @@ export const useDashboard = create<Store>()((set, get) => ({
         .then(({ error }) => error && reportError("reorder tasks", error));
     });
   },
-  reorderGoals: (passion, orderedIds) => {
+  reorderGoals: (orderedIds) => {
     const order = new Map(orderedIds.map((id, i) => [id, i]));
     set((s) => ({
       projects: s.projects.map((p) =>
-        order.has(p.id) ? { ...p, passion, sortOrder: order.get(p.id)! } : p,
+        order.has(p.id) ? { ...p, sortOrder: order.get(p.id)! } : p,
       ),
     }));
     orderedIds.forEach((id, i) => {
       supabase
         .from("projects")
-        .update({ passion: passion ?? null, sort_order: i })
+        .update({ sort_order: i })
         .eq("id", id)
         .then(({ error }) => error && reportError("reorder goals", error));
     });

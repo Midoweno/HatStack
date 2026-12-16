@@ -175,3 +175,115 @@
     animation: none;
   }
 }
+
+/* ---- Seasonal Christmas theme (see lib/use-festive.ts) ---- */
+:root.xmas {
+  --background: oklch(0.978 0.008 95);
+  --surface: oklch(0.984 0.007 95);
+  --ink: oklch(0.29 0.06 160);
+  --ink-soft: oklch(0.43 0.05 160);
+  --ink-faint: oklch(0.57 0.035 160);
+  --primary: oklch(0.38 0.09 160);
+  --hairline: oklch(0.89 0.022 150);
+  --hairline-strong: oklch(0.79 0.032 150);
+  --chi: oklch(0.55 0.2 27);
+  --chi-soft: oklch(0.95 0.035 27);
+  --snow: oklch(0.74 0.05 240 / 0.65);
+}
+
+:root.xmas.dark {
+  --background: oklch(0.19 0.028 168);
+  --surface: oklch(0.215 0.03 168);
+  --surface-elevated: oklch(0.255 0.032 168);
+  --ink: oklch(0.95 0.018 90);
+  --ink-soft: oklch(0.83 0.025 110);
+  --ink-faint: oklch(0.69 0.035 140);
+  --primary: oklch(0.93 0.03 90);
+  --hairline: oklch(0.38 0.04 165);
+  --hairline-strong: oklch(0.5 0.045 165);
+  --chi: oklch(0.7 0.18 27);
+  --chi-soft: oklch(0.31 0.07 27);
+  --snow: oklch(0.98 0 0 / 0.7);
+}
+
+.xmas-garland {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 6px;
+  pointer-events: none;
+}
+
+.xmas-garland::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto 0;
+  height: 1.5px;
+  background: color-mix(in oklch, var(--ink) 35%, transparent);
+}
+
+.xmas-bulb {
+  position: relative;
+  width: 7px;
+  height: 11px;
+  margin-top: 6px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: currentColor;
+  animation: xmas-twinkle 2.6s ease-in-out infinite;
+}
+
+.xmas-bulb:nth-child(even) {
+  margin-top: 10px;
+}
+
+.xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.xmas-flake {
+  position: absolute;
+  top: -10px;
+  border-radius: 9999px;
+  background: var(--snow);
+  animation: xmas-fall linear infinite;
+}
+
+@keyframes xmas-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 8px 1px currentColor;
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 2px 0 currentColor;
+  }
+}
+
+@keyframes xmas-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, 52vh, 0);
+  }
+  100% {
+    transform: translate3d(-8px, 105vh, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow {
+    display: none;
+  }
+  .xmas-bulb {
+    animation: none;
+  }
+}

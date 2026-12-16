@@ -6,6 +6,7 @@ import type { Project, Task } from "@/lib/dashboard-types";
 import { computeChiStats, goalCurrent } from "@/lib/chi-stats";
 import { computeAchievements } from "@/lib/chi-achievements";
 import { cn } from "@/lib/utils";
+import { projectColor } from "@/lib/project-colors";
 
 export function ChiAchievements({ tasks, projects }: { tasks: Task[]; projects: Project[] }) {
   const uncompleteProject = useDashboard((s) => s.uncompleteProject);
@@ -44,7 +45,12 @@ export function ChiAchievements({ tasks, projects }: { tasks: Task[]; projects: 
                 key={g.id}
                 className="flex items-start gap-3 rounded-2xl border border-chi/40 bg-chi-soft/50 p-4"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-chi text-white">
+                <div
+                  className={cn(
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white",
+                    projectColor(g).fill,
+                  )}
+                >
                   <Trophy className="h-5 w-5" strokeWidth={1.8} />
                 </div>
                 <div className="min-w-0 flex-1">

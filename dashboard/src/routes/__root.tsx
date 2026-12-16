@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
+import { FestiveDecor } from "@/components/Festive";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -123,6 +124,10 @@ const THEME_INIT_SCRIPT = `
     var stored = localStorage.getItem("hatstack-theme");
     var dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.documentElement.classList.toggle("dark", dark);
+    var now = new Date();
+    var season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() === 1);
+    var festive = season && localStorage.getItem("hatstack-festive") !== "off";
+    document.documentElement.classList.toggle("xmas", festive);
   } catch (e) {}
 })();
 `;
@@ -149,6 +154,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <FestiveDecor />
       <Toaster position="bottom-right" richColors />
     </QueryClientProvider>
   );

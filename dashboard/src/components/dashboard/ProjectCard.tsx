@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { projectColor } from "@/lib/project-colors";
 
 interface Props {
   project: Project;
@@ -52,6 +53,10 @@ export function ProjectCard({ project, tasks, onEdit, onOpen }: Props) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={cn("h-3.5 w-3.5 shrink-0 rounded-full", projectColor(project).fill)}
+            />
             {project.icon && (
               <span className="text-base leading-none">{project.icon}</span>
             )}

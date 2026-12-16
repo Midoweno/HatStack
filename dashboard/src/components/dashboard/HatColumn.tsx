@@ -1,7 +1,6 @@
 import { useDroppable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 import type { Hat, Project, Task } from "@/lib/dashboard-types";
-import { URGENCY_ORDER } from "@/lib/dashboard-types";
 import { Button } from "@/components/ui/button";
 import { ProjectCard } from "./ProjectCard";
 import { TaskItem } from "./TaskItem";
@@ -38,12 +37,10 @@ export function HatColumn({
 
   const activeTasks = tasks
     .filter((t) => t.hat === hat && !t.completed && !t.parentTaskId)
-    .sort((a, b) => {
-      const ua = URGENCY_ORDER[a.urgency];
-      const ub = URGENCY_ORDER[b.urgency];
-      if (ua !== ub) return ua - ub;
-      return (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
-    });
+    .sort(
+      (a, b) =>
+        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.createdAt - b.createdAt,
+    );
 
   const projectById = new Map(projects.map((p) => [p.id, p]));
 

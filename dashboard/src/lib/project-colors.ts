@@ -1,0 +1,35 @@
+import type { Project } from "./dashboard-types";
+
+// A task bar takes the color of its project (or CHI goal). Every shade is deep
+// enough for white text and stands out on both the light and dark backgrounds.
+// Order matches the starting colors handed out in migration 015.
+export const PROJECT_COLORS = [
+  { id: "pink", label: "Rose", fill: "bg-[oklch(0.58_0.135_0)]", text: "text-[oklch(0.58_0.135_0)]" },
+  { id: "blue", label: "Cobalt", fill: "bg-[oklch(0.562_0.12_255)]", text: "text-[oklch(0.562_0.12_255)]" },
+  { id: "green", label: "Sage", fill: "bg-[oklch(0.552_0.085_150)]", text: "text-[oklch(0.552_0.085_150)]" },
+  { id: "orange", label: "Terracotta", fill: "bg-[oklch(0.572_0.12_48)]", text: "text-[oklch(0.572_0.12_48)]" },
+  { id: "purple", label: "Plum", fill: "bg-[oklch(0.576_0.12_315)]", text: "text-[oklch(0.576_0.12_315)]" },
+  { id: "teal", label: "Teal", fill: "bg-[oklch(0.552_0.085_200)]", text: "text-[oklch(0.552_0.085_200)]" },
+  { id: "yellow", label: "Ochre", fill: "bg-[oklch(0.564_0.1_85)]", text: "text-[oklch(0.564_0.1_85)]" },
+  { id: "red", label: "Slate", fill: "bg-[oklch(0.562_0.04_265)]", text: "text-[oklch(0.562_0.04_265)]" },
+] as const;
+
+export function projectColor(project: Pick<Project, "id" | "color">) {
+  const chosen = PROJECT_COLORS.find((c) => c.id === project.color);
+  if (chosen) return chosen;
+  // No color saved: derive a steady one from the id.
+  let hash = 0;
+  for (const ch of project.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return PROJECT_COLORS[hash % PROJECT_COLORS.length];
+}
+
+// Classes for a task bar. No project = an outlined bar.
+export const pillColor = (project: Pick<Project, "id" | "color"> | undefined) =>
+  project ? `${projectColor(project).fill} text-white` : "border border-ink/35 text-ink";
+
+// The least used color among the open projects of a space, to preselect.
+export function nextColor(projects: Project[], space: "hats" | "chi"): string {
+  const open = projects.filter((p) => !p.completed && (p.space === "chi") === (space === "chi"));
+  const uses = (id: string) => open.filter((p) => projectColor(p).id === id).length;
+  return PROJECT_COLORS.reduce((best, c) => (uses(c.id) < uses(best.id) ? c : best)).id;
+}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useDashboard } from "@/lib/dashboard-store";
 import type { Project } from "@/lib/dashboard-types";
+import { nextColor, projectColor } from "@/lib/project-colors";
+import { ColorPicker } from "@/components/ColorPicker";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +35,7 @@ export function GoalDialog({ open, onOpenChange, goal, defaultPassion }: Props) 
   const [dueDate, setDueDate] = useState("");
   const [target, setTarget] = useState("");
   const [unit, setUnit] = useState("");
+  const [color, setColor] = useState("pink");
 
   const passions = [
     ...new Set(
@@ -50,6 +53,7 @@ export function GoalDialog({ open, onOpenChange, goal, defaultPassion }: Props) 
       setDueDate(goal?.dueDate ?? "");
       setTarget(goal?.target ? String(goal.target) : "");
       setUnit(goal?.unit ?? "");
+      setColor(goal ? projectColor(goal).id : nextColor(useDashboard.getState().projects, "chi"));
     }
   }, [open, goal, defaultPassion]);
 
@@ -62,6 +66,7 @@ export function GoalDialog({ open, onOpenChange, goal, defaultPassion }: Props) 
       dueDate: dueDate || undefined,
       target: Number(target) > 0 ? Number(target) : undefined,
       unit: Number(target) > 0 ? unit.trim() || undefined : undefined,
+      color,
     };
     if (goal) updateProject(goal.id, patch);
     else addProject({ ...patch, hat: "personal", space: "chi" });
@@ -103,6 +108,10 @@ export function GoalDialog({ open, onOpenChange, goal, defaultPassion }: Props) 
               placeholder="Release my first EP"
               autoFocus
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Color</Label>
+            <ColorPicker value={color} onChange={setColor} />
           </div>
           <div className="space-y-1.5">
             <Label>Passion</Label>

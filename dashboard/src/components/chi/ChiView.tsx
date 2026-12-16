@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Award, BarChart3, Target } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Award, BarChart3, CalendarDays, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useDashboard } from "@/lib/dashboard-store";
 import { isGoalAchieved } from "@/lib/chi-stats";
@@ -9,26 +9,30 @@ import { Enso } from "./Enso";
 import { ChiGoals } from "./ChiGoals";
 import { ChiProgress } from "./ChiProgress";
 import { ChiAchievements } from "./ChiAchievements";
+import { ChiMonths } from "./ChiMonths";
 
-type ChiTab = "goals" | "progress" | "achievements";
+export type ChiTab = "goals" | "progress" | "months" | "achievements";
 
 const TABS: { id: ChiTab; label: string; icon: typeof Target }[] = [
   { id: "goals", label: "Goals", icon: Target },
   { id: "progress", label: "Progress", icon: BarChart3 },
+  { id: "months", label: "Months", icon: CalendarDays },
   { id: "achievements", label: "Achievements", icon: Award },
 ];
 
 interface Props {
   tasks: Task[];
   projects: Project[];
-  onNewTask: (goalId?: string) => void;
+  tab: ChiTab;
+  onTabChange: (tab: ChiTab) => void;
+  onNewTask: (goalId: string | null) => void;
   onEditTask: (task: Task) => void;
   onNewGoal: (passion?: string) => void;
   onEditGoal: (goal: Project) => void;
 }
 
 export function ChiView(props: Props) {
-  const [tab, setTab] = useState<ChiTab>("goals");
+  const { tab, onTabChange: setTab } = props;
   const completeProject = useDashboard((s) => s.completeProject);
   const uncompleteProject = useDashboard((s) => s.uncompleteProject);
 
@@ -78,7 +82,14 @@ export function ChiView(props: Props) {
           onEditGoal={props.onEditGoal}
         />
       )}
-      {tab === "progress" && <ChiProgress tasks={props.tasks} projects={props.projects} />}
+      {tab === "progress" && (
+        <ChiProgress
+          tasks={props.tasks}
+          projects={props.projects}
+          onOpenMonths={() => setTab("months")}
+        />
+      )}
+      {tab === "months" && <ChiMonths tasks={props.tasks} projects={props.projects} />}
       {tab === "achievements" && (
         <ChiAchievements tasks={props.tasks} projects={props.projects} />
       )}

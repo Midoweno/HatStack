@@ -1,9 +1,11 @@
 import { useMemo } from "react";
-import { Minus, Plus } from "lucide-react";
+import { format } from "date-fns";
+import { ArrowRight, Minus, Plus } from "lucide-react";
 import type { Project, Task } from "@/lib/dashboard-types";
-import { computeChiStats } from "@/lib/chi-stats";
+import { activityByDay, computeChiStats, summarizeMonth } from "@/lib/chi-stats";
 import { useWeeklyTarget } from "@/lib/use-weekly-target";
 import { cn } from "@/lib/utils";
+import { projectColor } from "@/lib/project-colors";
 
 const RADIUS = 52;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -60,9 +62,22 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 
-export function ChiProgress({ tasks, projects }: { tasks: Task[]; projects: Project[] }) {
+export function ChiProgress({
+  tasks,
+  projects,
+  onOpenMonths,
+}: {
+  tasks: Task[];
+  projects: Project[];
+  onOpenMonths: () => void;
+}) {
   const stats = useMemo(() => computeChiStats(tasks, projects), [tasks, projects]);
   const [target, setTarget] = useWeeklyTarget();
+  const month = useMemo(
+    () => summarizeMonth(activityByDay(tasks, projects), new Date(), target),
+    [tasks, projects, target],
+  );
+  const monthLeft = month.target - month.activeDays;
   const maxCount = Math.max(1, ...stats.week.map((d) => d.count));
   const hit = stats.weekActiveDays >= target;
 
@@ -134,6 +149,42 @@ export function ChiProgress({ tasks, projects }: { tasks: Task[]; projects: Proj
         </p>
       </section>
 
+      <section
+        className={cn(
+          "rounded-2xl border p-5",
+          month.hit ? "border-chi/50 bg-chi-soft/40" : "border-hairline-strong bg-surface",
+        )}
+      >
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-chi">
+            {format(new Date(), "MMMM")} · showing up
+          </h3>
+          <span className="text-sm tabular-nums text-ink">
+            {month.activeDays} / {month.target} days
+          </span>
+        </div>
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-hairline">
+          <div
+            className="h-full rounded-full bg-chi transition-all duration-700"
+            style={{ width: `${Math.min(100, (month.activeDays / month.target) * 100)}%` }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+          <span className={month.hit ? "font-medium text-chi" : "text-ink-faint"}>
+            {month.hit
+              ? "Month target hit."
+              : `${monthLeft} more ${monthLeft === 1 ? "day" : "days"} to hit ${format(new Date(), "MMMM")}.`}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenMonths}
+            className="inline-flex shrink-0 items-center gap-1 text-ink-faint hover:text-chi"
+          >
+            Past months <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
+      </section>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat value={stats.streak} label="Day streak" />
         <Stat value={stats.weekCount} label="Last 7 days" />
@@ -193,7 +244,10 @@ export function ChiProgress({ tasks, projects }: { tasks: Task[]; projects: Proj
                 </div>
                 <div className="h-1 overflow-hidden rounded-full bg-hairline">
                   <div
-                    className="h-full rounded-full bg-chi transition-all duration-700"
+                    className={cn(
+                      "h-full rounded-full transition-all duration-700",
+                      projectColor(g.goal).fill,
+                    )}
                     style={{ width: `${g.pct}%` }}
                   />
                 </div>

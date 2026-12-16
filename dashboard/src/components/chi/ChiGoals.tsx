@@ -20,11 +20,12 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import { Check, GripVertical, Pencil, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, GripVertical, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { URGENCY_META, type Project, type Task } from "@/lib/dashboard-types";
+import type { Project, Task } from "@/lib/dashboard-types";
+import { pillColor, projectColor } from "@/lib/project-colors";
 import { useDashboard } from "@/lib/dashboard-store";
-import { goalCurrent, isGoalAchieved } from "@/lib/chi-stats";
+import { activeGoalsInOrder, goalCurrent, isGoalAchieved } from "@/lib/chi-stats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TaskItem } from "@/components/dashboard/TaskItem";
@@ -34,27 +35,25 @@ import { Enso } from "./Enso";
 interface Props {
   tasks: Task[];
   projects: Project[];
-  onNewTask: (goalId?: string) => void;
+  // null = a loose task with no goal.
+  onNewTask: (goalId: string | null) => void;
   onEditTask: (task: Task) => void;
   onNewGoal: (passion?: string) => void;
   onEditGoal: (goal: Project) => void;
 }
 
-const UNSORTED = "Unsorted";
 const LOOSE = "loose";
 
 // Drag ids: tasks use their plain id; the other droppables are prefixed so
 // the collision logic can tell them apart (task ids never contain a colon).
 const goalDragId = (id: string) => `goal:${id}`;
 const zoneId = (id: string) => `zone:${id}`;
-const passionId = (key: string) => `passion:${key}`;
 const isTaskDragId = (id: string) => !id.includes(":");
 
 // Everything is held as ordered id lists, like the Priority view, so a card
 // can follow the pointer between lists while dragging and only save on drop.
 interface Layout {
-  passions: string[];
-  goals: Record<string, string[]>; // passion -> goal ids
+  goals: string[]; // goal ids; the first is the current goal
   tasks: Record<string, string[]>; // goal id (or LOOSE) -> open task ids
 }
 
@@ -75,17 +74,6 @@ function byTaskOrder(a: Task, b: Task) {
 }
 
 function buildLayout(goals: Project[], chiTasks: Task[], knownGoalIds: Set<string>): Layout {
-  const byPassion = new Map<string, Project[]>();
-  for (const g of goals) {
-    const key = g.passion?.trim() || UNSORTED;
-    byPassion.set(key, [...(byPassion.get(key) ?? []), g]);
-  }
-  const passions = [...byPassion.keys()].sort((a, b) =>
-    a === UNSORTED ? 1 : b === UNSORTED ? -1 : a.localeCompare(b, undefined, { sensitivity: "base" }),
-  );
-  const goalLists: Record<string, string[]> = {};
-  for (const p of passions) goalLists[p] = byPassion.get(p)!.sort(byManualOrder).map((g) => g.id);
-
   const taskLists: Record<string, string[]> = { [LOOSE]: [] };
   for (const g of goals) taskLists[g.id] = [];
   for (const t of chiTasks.filter((t) => !t.completed).sort(byTaskOrder)) {
@@ -94,12 +82,11 @@ function buildLayout(goals: Project[], chiTasks: Task[], knownGoalIds: Set<strin
     // goal stay tucked away with it.
     else if (!t.projectId || !knownGoalIds.has(t.projectId)) taskLists[LOOSE].push(t.id);
   }
-  return { passions, goals: goalLists, tasks: taskLists };
+  return { goals: goals.map((g) => g.id), tasks: taskLists };
 }
 
 const containerOfTask = (l: Layout, id: string) =>
   Object.keys(l.tasks).find((k) => l.tasks[k].includes(id));
-const passionOfGoal = (l: Layout, id: string) => l.passions.find((p) => l.goals[p].includes(id));
 
 function targetLabel(dueDate: string | undefined) {
   if (!dueDate) return "No target date";
@@ -110,14 +97,12 @@ function targetLabel(dueDate: string | undefined) {
 }
 
 // While a task is dragged, only task rows and goal drop-zones can be targets;
-// while a goal is dragged, only goals and passion sections.
+// while a goal is dragged, only goals.
 const collisionDetection: CollisionDetection = (args) => {
   const goalDrag = String(args.active.id).startsWith("goal:");
-  const droppableContainers = args.droppableContainers.filter((c) => {
-    const id = String(c.id);
-    const goalLevel = id.startsWith("goal:") || id.startsWith("passion:");
-    return goalDrag ? goalLevel : !goalLevel;
-  });
+  const droppableContainers = args.droppableContainers.filter(
+    (c) => String(c.id).startsWith("goal:") === goalDrag,
+  );
   return closestCorners({ ...args, droppableContainers });
 };
 
@@ -126,7 +111,7 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
   const reorderGoals = useDashboard((s) => s.reorderGoals);
 
   // Achieved goals live in the Achievements tab, not here.
-  const goals = projects.filter((p) => p.space === "chi" && !p.completed);
+  const goals = activeGoalsInOrder(projects);
   const chiTasks = tasks.filter((t) => t.space === "chi" && !t.parentTaskId);
   const goalById = new Map(goals.map((g) => [g.id, g]));
   const taskById = new Map(chiTasks.map((t) => [t.id, t]));
@@ -134,7 +119,7 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
   const storeLayout = useMemo(() => {
     const known = new Set(projects.filter((p) => p.space === "chi").map((p) => p.id));
     return buildLayout(
-      projects.filter((p) => p.space === "chi" && !p.completed),
+      activeGoalsInOrder(projects),
       tasks.filter((t) => t.space === "chi" && !t.parentTaskId),
       known,
     );
@@ -147,9 +132,20 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
     if (!active) setLayout(storeLayout);
   }, [storeLayout, active]);
 
+  // Only the current (top) goal is open; the others open on click.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
+
+  const isCollapsed = (id: string) => id !== LOOSE && id !== layout.goals[0] && !expanded.has(id);
 
   const onDragStart = (e: DragStartEvent) => {
     const id = String(e.active.id);
@@ -163,28 +159,8 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
     if (!over) return;
     const activeId = String(a.id);
     const overId = String(over.id);
-    if (activeId === overId) return;
-
-    if (activeId.startsWith("goal:")) {
-      const gid = activeId.slice(5);
-      const from = passionOfGoal(layout, gid);
-      const to = overId.startsWith("passion:")
-        ? overId.slice(8)
-        : overId.startsWith("goal:")
-          ? passionOfGoal(layout, overId.slice(5))
-          : undefined;
-      if (!from || !to || from === to || !layout.goals[to]) return;
-      setLayout((prev) => {
-        const toIds = [...prev.goals[to]];
-        const at = toIds.indexOf(overId.slice(5));
-        toIds.splice(at === -1 ? toIds.length : at, 0, gid);
-        return {
-          ...prev,
-          goals: { ...prev.goals, [from]: prev.goals[from].filter((id) => id !== gid), [to]: toIds },
-        };
-      });
-      return;
-    }
+    // Goals share one list, which the sortable context animates by itself.
+    if (activeId === overId || activeId.startsWith("goal:")) return;
 
     const from = containerOfTask(layout, activeId);
     const to = overId.startsWith("zone:")
@@ -193,6 +169,9 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
         ? containerOfTask(layout, overId)
         : undefined;
     if (!from || !to || from === to || !layout.tasks[to]) return;
+    // A collapsed goal only highlights while hovered (opening it mid-drag
+    // would shift the page under the pointer); it takes the task on drop.
+    if (isCollapsed(to)) return;
     setLayout((prev) => {
       const toIds = [...prev.tasks[to]];
       const at = toIds.indexOf(overId);
@@ -212,24 +191,23 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
     const overId = String(over.id);
 
     if (activeId.startsWith("goal:")) {
-      const gid = activeId.slice(5);
-      const passion = passionOfGoal(layout, gid);
-      if (!passion) return;
-      let ids = layout.goals[passion];
-      if (overId.startsWith("goal:") && overId !== activeId && passionOfGoal(layout, overId.slice(5)) === passion) {
-        const oldIndex = ids.indexOf(gid);
-        const newIndex = ids.indexOf(overId.slice(5));
-        if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-          ids = arrayMove(ids, oldIndex, newIndex);
-          setLayout((prev) => ({ ...prev, goals: { ...prev.goals, [passion]: ids } }));
-        }
-      }
-      reorderGoals(passion === UNSORTED ? undefined : passion, ids);
+      const oldIndex = layout.goals.indexOf(activeId.slice(5));
+      const newIndex = layout.goals.indexOf(overId.slice(5));
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+      const ids = arrayMove(layout.goals, oldIndex, newIndex);
+      setLayout((prev) => ({ ...prev, goals: ids }));
+      reorderGoals(ids);
       return;
     }
 
     const container = containerOfTask(layout, activeId);
     if (!container) return;
+    const target = overId.startsWith("zone:") ? overId.slice(5) : undefined;
+    if (target && target !== container && isCollapsed(target)) {
+      reorderTasks(target, [...(layout.tasks[target] ?? []), activeId]);
+      setExpanded((prev) => new Set(prev).add(target));
+      return;
+    }
     let ids = layout.tasks[container];
     if (isTaskDragId(overId) && overId !== activeId && containerOfTask(layout, overId) === container) {
       const oldIndex = ids.indexOf(activeId);
@@ -264,6 +242,26 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
   const activeTask = active?.kind === "task" ? taskById.get(active.id) : undefined;
   const activeGoal = active?.kind === "goal" ? goalById.get(active.id) : undefined;
 
+  const renderGoal = (gid: string, index: number) => {
+    const goal = goalById.get(gid);
+    if (!goal) return null;
+    return (
+      <GoalCard
+        key={gid}
+        goal={goal}
+        isCurrent={index === 0}
+        isExpanded={index === 0 || expanded.has(gid)}
+        onToggle={() => toggle(gid)}
+        taskIds={layout.tasks[gid] ?? []}
+        taskById={taskById}
+        allTasks={chiTasks.filter((t) => t.projectId === gid)}
+        onNewTask={onNewTask}
+        onEditTask={onEditTask}
+        onEditGoal={onEditGoal}
+      />
+    );
+  };
+
   return (
     <DndContext
       sensors={sensors}
@@ -274,44 +272,34 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
       onDragCancel={() => setActive(null)}
     >
       <div className="space-y-9">
-        <div className="flex items-center justify-between gap-3">
-          <p className="hidden text-xs text-ink-faint sm:block">
-            Press and hold to drag goals and tasks into the order you want.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-auto border-chi/40 text-chi hover:bg-chi-soft hover:text-chi"
-            onClick={() => onNewGoal()}
-          >
-            <Plus className="mr-1 h-4 w-4" /> New goal
-          </Button>
-        </div>
-
-        {layout.passions.map((passion) => {
-          const ids = layout.goals[passion] ?? [];
-          if (ids.length === 0 && active?.kind !== "goal") return null;
-          return (
-            <PassionSection key={passion} passion={passion} goalIds={ids}>
-              {ids.map((gid) => {
-                const goal = goalById.get(gid);
-                if (!goal) return null;
-                return (
-                  <GoalCard
-                    key={gid}
-                    goal={goal}
-                    taskIds={layout.tasks[gid] ?? []}
-                    taskById={taskById}
-                    allTasks={chiTasks.filter((t) => t.projectId === gid)}
-                    onNewTask={onNewTask}
-                    onEditTask={onEditTask}
-                    onEditGoal={onEditGoal}
-                  />
-                );
-              })}
-            </PassionSection>
-          );
-        })}
+        <section>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="hidden text-xs text-ink-faint sm:block">
+              Drag a goal to the top to make it your current one.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto border-chi/40 text-chi hover:bg-chi-soft hover:text-chi"
+              onClick={() => onNewGoal()}
+            >
+              <Plus className="mr-1 h-4 w-4" /> New goal
+            </Button>
+          </div>
+          <SortableContext items={layout.goals.map(goalDragId)} strategy={verticalListSortingStrategy}>
+            {layout.goals.slice(0, 1).map((gid) => renderGoal(gid, 0))}
+            {layout.goals.length > 1 && (
+              <>
+                <h3 className="mb-2 mt-7 px-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-faint">
+                  Other goals · {layout.goals.length - 1}
+                </h3>
+                <div className="space-y-2">
+                  {layout.goals.slice(1).map((gid, i) => renderGoal(gid, i + 1))}
+                </div>
+              </>
+            )}
+          </SortableContext>
+        </section>
 
         {(looseIds.length > 0 || active?.kind === "task") && (
           <LooseSection
@@ -328,8 +316,7 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
           <div
             className={cn(
               "flex items-center rounded-full px-4 py-2 shadow-lg",
-              URGENCY_META[activeTask.urgency].dot,
-              URGENCY_META[activeTask.urgency].pillText,
+              pillColor(goalById.get(activeTask.projectId ?? "")),
             )}
           >
             <p className="text-sm leading-snug">{activeTask.name}</p>
@@ -345,28 +332,6 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
   );
 }
 
-function PassionSection({
-  passion,
-  goalIds,
-  children,
-}: {
-  passion: string;
-  goalIds: string[];
-  children: React.ReactNode;
-}) {
-  const { setNodeRef } = useDroppable({ id: passionId(passion) });
-  return (
-    <section ref={setNodeRef}>
-      <h3 className="mb-3 px-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-chi">
-        {passion}
-      </h3>
-      <SortableContext items={goalIds.map(goalDragId)} strategy={verticalListSortingStrategy}>
-        <div className="min-h-12 space-y-4">{children}</div>
-      </SortableContext>
-    </section>
-  );
-}
-
 function LooseSection({
   ids,
   taskById,
@@ -376,7 +341,7 @@ function LooseSection({
   ids: string[];
   taskById: Map<string, Task>;
   onEditTask: (task: Task) => void;
-  onNewTask: (goalId?: string) => void;
+  onNewTask: (goalId: string | null) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: zoneId(LOOSE) });
   return (
@@ -397,7 +362,7 @@ function LooseSection({
             return t ? <TaskItem key={id} task={t} onEdit={onEditTask} dragMode="sortable" chi /> : null;
           })}
         </SortableContext>
-        <AddTaskButton onClick={() => onNewTask(undefined)} />
+        <AddTaskButton onClick={() => onNewTask(null)} />
       </div>
     </section>
   );
@@ -417,6 +382,9 @@ function AddTaskButton({ onClick }: { onClick: () => void }) {
 
 function GoalCard({
   goal,
+  isCurrent,
+  isExpanded,
+  onToggle,
   taskIds,
   taskById,
   allTasks,
@@ -425,10 +393,13 @@ function GoalCard({
   onEditGoal,
 }: {
   goal: Project;
+  isCurrent: boolean;
+  isExpanded: boolean;
+  onToggle: () => void;
   taskIds: string[];
   taskById: Map<string, Task>;
   allTasks: Task[];
-  onNewTask: (goalId?: string) => void;
+  onNewTask: (goalId: string | null) => void;
   onEditTask: (task: Task) => void;
   onEditGoal: (goal: Project) => void;
 }) {
@@ -479,6 +450,64 @@ function GoalCard({
     setLogging(false);
   };
 
+  const grip = (
+    <button
+      type="button"
+      ref={setActivatorNodeRef}
+      {...attributes}
+      {...listeners}
+      aria-label="Drag goal"
+      className="mt-1.5 shrink-0 cursor-grab touch-none rounded p-0.5 text-ink-faint opacity-100 hover:text-ink active:cursor-grabbing sm:opacity-0 sm:group-hover/goal:opacity-100"
+    >
+      <GripVertical className="h-4 w-4" />
+    </button>
+  );
+  const fill = projectColor(goal).fill;
+  const count = hasTarget ? `${current} / ${goal.target}${unit}` : `${done} / ${total}`;
+
+  if (!isExpanded) {
+    return (
+      <article
+        ref={setNodeRef}
+        style={style}
+        className={cn(
+          "group/goal overflow-hidden rounded-xl border bg-surface",
+          achieved ? "border-chi/50 bg-chi-soft/50" : "border-hairline-strong",
+          isDragging && "opacity-40",
+        )}
+      >
+        <div ref={setZoneRef} className={cn("flex items-center gap-2 px-3 py-2.5", isOver && "bg-chi-soft/60")}>
+          {grip}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={false}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" />
+            <span aria-hidden className={cn("h-3.5 w-3.5 shrink-0 rounded-full", fill)} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-lg leading-tight text-ink">
+                {goal.name}
+              </span>
+              {goal.passion && (
+                <span className="block text-[10px] uppercase tracking-[0.16em] text-chi">
+                  {goal.passion}
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 text-xs tabular-nums text-ink-faint">
+              {achieved ? "Done" : count}
+            </span>
+          </button>
+        </div>
+        <div className="h-1 bg-hairline">
+          <div className={cn("h-full", fill)} style={{ width: `${pct}%` }} />
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article
       ref={setNodeRef}
@@ -486,22 +515,21 @@ function GoalCard({
       className={cn(
         "group/goal rounded-2xl border bg-surface p-4 sm:p-5",
         achieved ? "border-chi/50 bg-chi-soft/50" : "border-hairline-strong",
+        isCurrent && "border-chi/60 shadow-sm",
         isDragging && "opacity-40",
       )}
     >
+      <div aria-hidden className={cn("mb-3 h-2 rounded-full", fill)} />
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2">
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            aria-label="Drag goal"
-            className="mt-1.5 shrink-0 cursor-grab touch-none rounded p-0.5 text-ink-faint opacity-100 hover:text-ink active:cursor-grabbing sm:opacity-0 sm:group-hover/goal:opacity-100"
-          >
-            <GripVertical className="h-4 w-4" />
-          </button>
+          {grip}
           <div className="min-w-0">
+            <p className="mb-1 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-chi">
+              {isCurrent && (
+                <span className="rounded-full bg-chi px-2 py-0.5 text-white">Current goal</span>
+              )}
+              {goal.passion}
+            </p>
             <h4 className="font-display text-2xl leading-tight text-ink">{goal.name}</h4>
             {goal.description && (
               <p className="mt-1 text-sm italic text-ink-soft">{goal.description}</p>
@@ -513,6 +541,17 @@ function GoalCard({
             <span className="inline-flex items-center gap-1 rounded-full bg-chi px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
               <Check className="h-3 w-3" /> Done
             </span>
+          )}
+          {!isCurrent && (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded
+              aria-label="Collapse goal"
+              className="rounded-md p-1.5 text-ink-faint hover:text-ink"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </button>
           )}
           <button
             type="button"
@@ -533,7 +572,7 @@ function GoalCard({
       </div>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-hairline">
         <div
-          className="h-full rounded-full bg-chi transition-all duration-700"
+          className={cn("h-full rounded-full transition-all duration-700", fill)}
           style={{ width: `${pct}%` }}
         />
       </div>

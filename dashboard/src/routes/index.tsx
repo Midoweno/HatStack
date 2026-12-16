@@ -11,13 +11,16 @@ import {
 } from "@dnd-kit/core";
 import { Archive, LogOut, Plus } from "lucide-react";
 import { format } from "date-fns";
-import { HATS, URGENCY_META, type Hat, type Project, type Space, type Task } from "@/lib/dashboard-types";
+import { HATS, type Hat, type Project, type Space, type Task } from "@/lib/dashboard-types";
 import { useDashboard } from "@/lib/dashboard-store";
 import { useAuth } from "@/lib/use-auth";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { pillColor } from "@/lib/project-colors";
+import { FestiveToggle } from "@/components/Festive";
+import { useFestive } from "@/lib/use-festive";
 import { Button } from "@/components/ui/button";
 import { HatColumn } from "@/components/dashboard/HatColumn";
 import { PriorityList } from "@/components/dashboard/PriorityList";
@@ -25,7 +28,8 @@ import { ProjectDialog } from "@/components/dashboard/ProjectDialog";
 import { TaskDialog } from "@/components/dashboard/TaskDialog";
 import { ArchiveSheet } from "@/components/dashboard/ArchiveSheet";
 import { ProjectTasksDialog } from "@/components/dashboard/ProjectTasksDialog";
-import { ChiView } from "@/components/chi/ChiView";
+import { ChiView, type ChiTab } from "@/components/chi/ChiView";
+import { activeGoalsInOrder } from "@/lib/chi-stats";
 import { GoalDialog } from "@/components/chi/GoalDialog";
 
 type ViewMode = "hats" | "priority" | "chi";
@@ -34,6 +38,16 @@ const VIEWS: { id: ViewMode; label: string }[] = [
   { id: "hats", label: "Hats" },
   { id: "priority", label: "Priority" },
   { id: "chi", label: "CHI" },
+];
+
+// Left/Right arrows walk these in order and stop at either end.
+const ARROW_STOPS: { view: ViewMode; chiTab?: ChiTab }[] = [
+  { view: "hats" },
+  { view: "priority" },
+  { view: "chi", chiTab: "goals" },
+  { view: "chi", chiTab: "progress" },
+  { view: "chi", chiTab: "months" },
+  { view: "chi", chiTab: "achievements" },
 ];
 
 export const Route = createFileRoute("/")({
@@ -132,6 +146,16 @@ function Dashboard() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [openProject, setOpenProject] = useState<Project | null>(null);
   const [view, setView] = useState<ViewMode>("priority");
+  const festive = useFestive((s) => s.on);
+  const [chiTab, setChiTab] = useState<ChiTab>("goals");
+  // New CHI tasks go to the current (top) goal unless a goal was chosen.
+  const currentGoalId = activeGoalsInOrder(allProjects)[0]?.id;
+  const openNewTask = () =>
+    setTaskDialog(
+      view === "chi"
+        ? { open: true, space: "chi", defaultProjectId: currentGoalId }
+        : { open: true },
+    );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   // "N" opens New Task, and Left/Right arrows cycle the view tabs — unless
@@ -149,17 +173,30 @@ function Dashboard() {
       }
       if (e.key.toLowerCase() === "n") {
         e.preventDefault();
-        setTaskDialog({ open: true, space: view === "chi" ? "chi" : undefined });
+        openNewTask();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        const idx = VIEWS.findIndex((v) => v.id === view);
-        const delta = e.key === "ArrowRight" ? 1 : -1;
-        setView(VIEWS[(idx + delta + VIEWS.length) % VIEWS.length].id);
+        const at = ARROW_STOPS.findIndex(
+          (stop) => stop.view === view && (!stop.chiTab || stop.chiTab === chiTab),
+        );
+        const next = ARROW_STOPS[at + (e.key === "ArrowRight" ? 1 : -1)];
+        if (!next) return;
+        setView(next.view);
+        if (next.chiTab) setChiTab(next.chiTab);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [projectDialog.open, taskDialog.open, goalDialog.open, archiveOpen, openProject, view]);
+  }, [
+    projectDialog.open,
+    taskDialog.open,
+    goalDialog.open,
+    archiveOpen,
+    openProject,
+    view,
+    chiTab,
+    currentGoalId,
+  ]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
@@ -187,6 +224,7 @@ function Dashboard() {
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.18em] text-ink-faint">
               {today}
+              {festive && <span className="text-chi"> · Happy holidays</span>}
             </p>
             <h1 className="mt-1 font-display text-4xl text-ink sm:text-5xl">
               What's on the agenda?
@@ -211,6 +249,7 @@ function Dashboard() {
             </div>
           </div>
           <div className="flex flex-wrap shrink-0 items-center gap-2">
+            <FestiveToggle />
             <ThemeToggle />
             <Button
               variant="ghost"
@@ -223,7 +262,7 @@ function Dashboard() {
             </Button>
             <Button
               size="sm"
-              onClick={() => setTaskDialog({ open: true, space: view === "chi" ? "chi" : undefined })}
+              onClick={openNewTask}
             >
               <Plus className="mr-1 h-4 w-4" />
               New task
@@ -273,8 +312,7 @@ function Dashboard() {
                 <div
                   className={cn(
                     "flex items-center rounded-full px-3 py-1.5 shadow-lg",
-                    URGENCY_META[activeTask.urgency].dot,
-                    URGENCY_META[activeTask.urgency].pillText,
+                    pillColor(allProjects.find((p) => p.id === activeTask.projectId)),
                   )}
                 >
                   <p className="text-sm leading-snug">{activeTask.name}</p>
@@ -286,8 +324,15 @@ function Dashboard() {
           <ChiView
             tasks={allTasks}
             projects={allProjects}
+            tab={chiTab}
+            onTabChange={setChiTab}
             onNewTask={(goalId) =>
-              setTaskDialog({ open: true, space: "chi", task: null, defaultProjectId: goalId })
+              setTaskDialog({
+                open: true,
+                space: "chi",
+                task: null,
+                defaultProjectId: goalId ?? undefined,
+              })
             }
             onEditTask={(t) => setTaskDialog({ open: true, space: "chi", task: t })}
             onNewGoal={(passion) => setGoalDialog({ open: true, goal: null, passion })}
@@ -300,22 +345,6 @@ function Dashboard() {
             onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
           />
         )}
-
-        <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-ink-faint">
-          <span className="uppercase tracking-[0.14em]">Urgency</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-urgency-critical" /> Critical
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-urgency-high" /> High
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-urgency-medium" /> Medium
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-urgency-low" /> Low
-          </span>
-        </footer>
       </main>
 
       <ProjectDialog

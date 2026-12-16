@@ -1,9 +1,13 @@
 import {
   addDays,
+  addMonths,
   differenceInCalendarDays,
   format,
+  getDay,
+  getDaysInMonth,
   parseISO,
   startOfDay,
+  startOfMonth,
   startOfWeek,
   subDays,
 } from "date-fns";
@@ -58,6 +62,20 @@ export interface ChiStats {
 
 const dayKey = (d: Date) => format(d, "yyyy-MM-dd");
 
+// The order goals appear in on the CHI page; the first one is the current goal.
+// Dragged order first; goals never dragged follow by passion, then age.
+export function activeGoalsInOrder(projects: Project[]): Project[] {
+  return projects
+    .filter((p) => p.space === "chi" && !p.completed)
+    .sort((a, b) => {
+      const ao = a.sortOrder ?? Number.POSITIVE_INFINITY;
+      const bo = b.sortOrder ?? Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      const byPassion = (a.passion ?? "\uffff").localeCompare(b.passion ?? "\uffff");
+      return byPassion || a.createdAt - b.createdAt;
+    });
+}
+
 export const goalCurrent = (goal: Project) =>
   (goal.progress ?? []).reduce((sum, e) => sum + e.amount, 0);
 
@@ -71,16 +89,27 @@ export function isGoalAchieved(goal: Project, goalTasks: Task[]): boolean {
 // Everything on the Progress and Achievements tabs is derived from the CHI
 // tasks (what's done, and when) and the progress you've logged — nothing is
 // stored separately. Showing up on a day = finishing a task or logging progress.
+// How many things you did on each day (yyyy-MM-dd): tasks finished plus
+// progress entries logged. A day with any count is a day you showed up.
+export function activityByDay(tasks: Task[], projects: Project[]): Map<string, number> {
+  const perDay = new Map<string, number>();
+  const bump = (key: string) => perDay.set(key, (perDay.get(key) ?? 0) + 1);
+  for (const t of tasks) {
+    if (t.space !== "chi" || t.parentTaskId) continue;
+    if (t.completed && t.completedAt) bump(dayKey(new Date(t.completedAt)));
+  }
+  for (const g of projects) {
+    if (g.space !== "chi") continue;
+    for (const e of g.progress ?? []) bump(e.date);
+  }
+  return perDay;
+}
+
 export function computeChiStats(tasks: Task[], projects: Project[], now = new Date()): ChiStats {
   const chiTasks = tasks.filter((t) => t.space === "chi" && !t.parentTaskId);
   const goals = projects.filter((p) => p.space === "chi");
 
-  const perDay = new Map<string, number>();
-  const bump = (key: string) => perDay.set(key, (perDay.get(key) ?? 0) + 1);
-  for (const t of chiTasks) {
-    if (t.completed && t.completedAt) bump(dayKey(new Date(t.completedAt)));
-  }
-  for (const g of goals) for (const e of g.progress ?? []) bump(e.date);
+  const perDay = activityByDay(tasks, projects);
   const hasDay = (d: Date) => (perDay.get(dayKey(d)) ?? 0) > 0;
 
   // Current streak counts back from today, or from yesterday if nothing has
@@ -165,4 +194,101 @@ export function computeChiStats(tasks: Task[], projects: Project[], now = new Da
     goalsFinished: goalProgress.filter((g) => g.goal.completed || g.achieved).length,
     goalsCreated: goals.length,
   };
+}
+
+export interface MonthDay {
+  key: string;
+  day: number;
+  active: boolean;
+  isToday: boolean;
+  isFuture: boolean;
+  // Names of goals completed that day.
+  goals: string[];
+}
+
+export interface MonthSummary {
+  key: string; // yyyy-MM
+  label: string; // "November 2026"
+  target: number;
+  activeDays: number;
+  things: number;
+  bestStreak: number;
+  hit: boolean;
+  isCurrent: boolean;
+  // Blank cells before day 1 in a Sunday-first calendar grid.
+  leadingBlanks: number;
+  days: MonthDay[];
+}
+
+// The monthly goal is four weeks of the weekly one (4 days a week -> 16 days),
+// the same every month regardless of its length.
+export const monthlyTarget = (month: Date, weeklyTarget: number) =>
+  Math.min(getDaysInMonth(month), weeklyTarget * 4);
+
+export function summarizeMonth(
+  perDay: Map<string, number>,
+  month: Date,
+  weeklyTarget: number,
+  now = new Date(),
+  completions: Map<string, string[]> = new Map(),
+): MonthSummary {
+  const start = startOfMonth(month);
+  const todayKey = dayKey(now);
+  const days: MonthDay[] = Array.from({ length: getDaysInMonth(start) }, (_, i) => {
+    const d = addDays(start, i);
+    const key = dayKey(d);
+    return {
+      key,
+      day: i + 1,
+      active: (perDay.get(key) ?? 0) > 0,
+      isToday: key === todayKey,
+      isFuture: key > todayKey,
+      goals: completions.get(key) ?? [],
+    };
+  });
+
+  let bestStreak = 0;
+  let run = 0;
+  for (const d of days) {
+    run = d.active ? run + 1 : 0;
+    bestStreak = Math.max(bestStreak, run);
+  }
+
+  const target = monthlyTarget(start, weeklyTarget);
+  const activeDays = days.filter((d) => d.active).length;
+  return {
+    key: format(start, "yyyy-MM"),
+    label: format(start, "MMMM yyyy"),
+    target,
+    activeDays,
+    things: days.reduce((n, d) => n + (perDay.get(d.key) ?? 0), 0),
+    bestStreak,
+    hit: activeDays >= target,
+    isCurrent: format(start, "yyyy-MM") === format(now, "yyyy-MM"),
+    leadingBlanks: getDay(start),
+    days,
+  };
+}
+
+// Every month from your first activity up to this one, newest first.
+export function computeMonths(
+  tasks: Task[],
+  projects: Project[],
+  weeklyTarget: number,
+  now = new Date(),
+): MonthSummary[] {
+  const perDay = activityByDay(tasks, projects);
+  const completions = new Map<string, string[]>();
+  for (const g of projects) {
+    if (g.space !== "chi" || !g.completed || !g.completedAt) continue;
+    const key = dayKey(new Date(g.completedAt));
+    completions.set(key, [...(completions.get(key) ?? []), g.name]);
+  }
+  const keys = [...perDay.keys(), ...completions.keys()].sort();
+  const first = keys.length > 0 ? startOfMonth(parseISO(keys[0])) : startOfMonth(now);
+  const months: MonthSummary[] = [];
+  for (let m = startOfMonth(now); m >= first; m = addMonths(m, -1)) {
+    months.push(summarizeMonth(perDay, m, weeklyTarget, now, completions));
+  }
+  return months;
 }

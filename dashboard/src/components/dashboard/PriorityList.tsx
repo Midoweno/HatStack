@@ -13,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Project, StarBucket, Task } from "@/lib/dashboard-types";
-import { URGENCY_META } from "@/lib/dashboard-types";
+import { pillColor } from "@/lib/project-colors";
 import { useDashboard } from "@/lib/dashboard-store";
 import { cn } from "@/lib/utils";
 import { TaskItem } from "./TaskItem";
@@ -232,8 +232,7 @@ export function PriorityList({ tasks, projects, onEditTask }: Props) {
               <div
                 className={cn(
                   "flex items-center rounded-full px-4 py-2 shadow-lg",
-                  URGENCY_META[activeTask.urgency].dot,
-                  URGENCY_META[activeTask.urgency].pillText,
+                  pillColor(projectById.get(activeTask.projectId ?? "")),
                 )}
               >
                 <p className="text-base leading-snug">{activeTask.name}</p>

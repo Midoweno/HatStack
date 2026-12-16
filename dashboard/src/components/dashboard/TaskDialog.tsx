@@ -3,7 +3,6 @@ import { addDays, format, parseISO } from "date-fns";
 import { Check, CheckCheck, ChevronDown, Minus, Plus, Star, X } from "lucide-react";
 import { useDashboard } from "@/lib/dashboard-store";
 import type {
-  DeadlineType,
   Hat,
   RecurrenceFreq,
   Space,
@@ -11,8 +10,8 @@ import type {
   Task,
   Urgency,
 } from "@/lib/dashboard-types";
-import { DEADLINE_TYPES, HATS, URGENCY_META } from "@/lib/dashboard-types";
-import { DEADLINE_ICONS } from "@/lib/deadline-icons";
+import { HATS } from "@/lib/dashboard-types";
+import { projectColor } from "@/lib/project-colors";
 import {
   Dialog,
   DialogContent,
@@ -45,7 +44,6 @@ interface Props {
 }
 
 const NONE = "__none__";
-const URGENCIES: Urgency[] = ["critical", "high", "medium", "low"];
 
 // Styled like the Select trigger it replaces, but opens on hover — move the
 // cursor down into the list and click to confirm — with tap-to-open/
@@ -56,11 +54,13 @@ function HoverSelect<T extends string>({
   onSelect,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  // `fill` is a deep background class: the choice becomes a solid color band.
+  options: { value: T; label: string; fill?: string }[];
   onSelect: (v: T) => void;
 }) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
+  const banded = options.some((o) => o.fill);
 
   return (
     <div
@@ -71,13 +71,21 @@ function HoverSelect<T extends string>({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+        className={cn(
+          "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring",
+          current?.fill && ["border-transparent font-medium text-white", current.fill],
+        )}
       >
         <span className="truncate">{current?.label}</span>
         <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-50 max-h-60 w-full overflow-auto rounded-md border border-hairline bg-surface-elevated py-1 text-ink shadow-lg">
+        <div
+          className={cn(
+            "absolute left-0 top-full z-50 max-h-60 w-full overflow-auto rounded-md border border-hairline bg-surface-elevated text-ink shadow-lg",
+            !banded && "py-1",
+          )}
+        >
           {options.map((opt) => (
             <button
               key={opt.value}
@@ -87,11 +95,14 @@ function HoverSelect<T extends string>({
                 setOpen(false);
               }}
               className={cn(
-                "block w-full truncate px-3 py-1.5 text-left text-sm hover:bg-accent",
+                "flex w-full items-center justify-between gap-2 px-3 text-left text-sm",
+                banded ? "py-2.5" : "py-1.5",
+                opt.fill ? ["text-white hover:brightness-110", opt.fill] : "hover:bg-accent",
                 opt.value === value && "font-semibold",
               )}
             >
-              {opt.label}
+              <span className="truncate">{opt.label}</span>
+              {banded && opt.value === value && <Check aria-hidden className="h-4 w-4 shrink-0" />}
             </button>
           ))}
         </div>
@@ -257,7 +268,6 @@ export function TaskDialog({
   const [name, setName] = useState("");
   const [hat, setHat] = useState<Hat>(defaultHat ?? "work");
   const [urgency, setUrgency] = useState<Urgency>("medium");
-  const [deadlineType, setDeadlineType] = useState<DeadlineType | undefined>(undefined);
   const [dueDate, setDueDate] = useState("");
   const [description, setDescription] = useState("");
   // New tasks start starred (landing in Future); un-star to keep one out of
@@ -279,7 +289,6 @@ export function TaskDialog({
       setName(task?.name ?? "");
       setHat(task?.hat ?? defaultHat ?? "work");
       setUrgency(task?.urgency ?? "medium");
-      setDeadlineType(task?.deadlineType);
       const rec = task?.recurrence;
       const isDailyUntil = !!rec && rec.freq === "daily" && rec.interval === 1 && !!rec.until;
       setDailyUntilDue(isDailyUntil);
@@ -353,7 +362,6 @@ export function TaskDialog({
       hat: isChi ? ("personal" as const) : hat,
       ...(isChi ? { space: "chi" as const } : {}),
       urgency,
-      deadlineType,
       dueDate: taskDue,
       description: description.trim() || undefined,
       projectId: projectId === NONE ? undefined : projectId,
@@ -506,67 +514,11 @@ export function TaskDialog({
                   ...availableProjects.map((p) => ({
                     value: p.id,
                     label: p.icon ? `${p.icon} ${p.name}` : p.name,
+                    fill: projectColor(p).fill,
                   })),
                 ]}
                 onSelect={setProjectId}
               />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Urgency</Label>
-            <div className="flex gap-1">
-              {URGENCIES.map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  onClick={() => setUrgency(u)}
-                  className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-md border border-hairline px-2 py-2 text-xs transition-colors",
-                    urgency === u
-                      ? "border-ink/40 bg-accent"
-                      : "hover:border-ink-faint/40",
-                  )}
-                >
-                  <span
-                    className={cn("h-2 w-2 rounded-full", URGENCY_META[u].dot)}
-                  />
-                  <span className="capitalize">{u}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Type (optional)</Label>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => setDeadlineType(undefined)}
-                className={cn(
-                  "flex flex-1 items-center justify-center rounded-md border border-hairline px-2 py-2 text-xs transition-colors",
-                  deadlineType === undefined ? "border-ink/40 bg-accent" : "hover:border-ink-faint/40",
-                )}
-              >
-                None
-              </button>
-              {DEADLINE_TYPES.map((d) => {
-                const Icon = DEADLINE_ICONS[d.id];
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setDeadlineType(d.id)}
-                    className={cn(
-                      "flex flex-1 items-center justify-center gap-1.5 rounded-md border border-hairline px-2 py-2 text-xs transition-colors",
-                      deadlineType === d.id ? "border-ink/40 bg-accent" : "hover:border-ink-faint/40",
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {d.label}
-                  </button>
-                );
-              })}
             </div>
           </div>
 
@@ -630,9 +582,7 @@ export function TaskDialog({
                     {!dueDate
                       ? "Pick a due date first."
                       : dailyUntilDue
-                        ? `A fresh copy shows up each day, ending ${format(parseISO(dueDate), "EEE, MMM d")}.${
-                            deadlineType ? "" : " Set a Type above to see a countdown tile."
-                          }`
+                        ? `A fresh copy shows up each day, ending ${format(parseISO(dueDate), "EEE, MMM d")}.`
                         : "Completing today's copy brings it back tomorrow, until the due date."}
                   </span>
                 </span>

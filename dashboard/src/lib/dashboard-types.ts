@@ -10,12 +10,6 @@ export type StarBucket = "priority" | "future" | "today";
 
 export type DeadlineType = "exam" | "assignment" | "project";
 
-export const DEADLINE_TYPES: { id: DeadlineType; label: string }[] = [
-  { id: "exam", label: "Exam" },
-  { id: "assignment", label: "Assignment" },
-  { id: "project", label: "Project" },
-];
-
 export const HATS: { id: Hat; label: string }[] = [
   { id: "work", label: "Work" },
   { id: "personal", label: "Personal" },
@@ -88,6 +82,8 @@ export interface Project {
   target?: number;
   unit?: string;
   progress?: ProgressEntry[];
+  // Id from PROJECT_COLORS; this project's tasks are drawn in it.
+  color?: string;
   // Manual drag order among a passion's goals (lower first).
   sortOrder?: number;
   completed: boolean;
@@ -130,9 +126,7 @@ export interface Task {
   // The single "current task" shown above Priority/Future — at most one task
   // is pinned at a time; pinning another one unpins the previous.
   pinned?: boolean;
-  // Marks this as an exam/assignment/project so the Priority view shows a
-  // countdown tile to its deadline: the recurrence end date if it repeats,
-  // otherwise its own due date.
+  // No longer set or shown in the app; kept so existing rows stay intact.
   deadlineType?: DeadlineType;
   space?: Space;
   // Manual drag order within a CHI goal (lower first).
