@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { DateTile } from "@/components/DateTile";
+import { WeekStrip } from "@/components/WeekStrip";
 import {
   HABIT_TAB_ORDER,
   HabitAchievements,
@@ -57,6 +57,13 @@ const ARROW_ORDER: ViewMode[] = ["hats", "priority", "chi"];
 // Pressing G on CHI goes "inside" it; the arrows then walk these instead.
 // Goals is the normal CHI view; G steps into these.
 const CHI_TAB_ORDER: ChiTab[] = ["progress", "months", "achievements"];
+
+// Keeps the old view on screen, untouched, for the moment it takes the tab
+// pill to repaint; building a big view (Hats) would otherwise hold the pill up.
+const Freeze = memo(
+  ({ children }: { frozen: boolean; children: ReactNode }) => children,
+  (_, next) => next.frozen,
+);
 
 export const Route = createFileRoute("/")({
   component: IndexRoute,
@@ -154,6 +161,7 @@ function Dashboard() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [openProject, setOpenProject] = useState<Project | null>(null);
   const [view, setView] = useState<ViewMode>("priority");
+  const shownView = useDeferredValue(view);
   const festive = useFestive((s) => s.on);
   const inSeason = useFestive((s) => s.inSeason);
   const toggleFestive = useFestive((s) => s.toggle);
@@ -266,14 +274,9 @@ function Dashboard() {
     <div className="min-h-screen">
       <header className="mx-auto max-w-[1600px] px-4 pt-8 pb-5 sm:px-10 sm:pt-10 sm:pb-6">
         <div className="flex flex-col gap-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-          <div className="flex min-w-0 items-start gap-3 sm:gap-5">
-            <DateTile />
-            <div className="min-w-0">
-              <h1 className="font-display text-4xl text-ink xl:text-5xl">What's on the agenda?</h1>
-              {festive && (
-                <p className="mt-1 text-xs uppercase tracking-[0.18em] text-chi">Happy holidays</p>
-              )}
-            </div>
+          <div className="min-w-0">
+            <h1 className="font-display text-4xl text-ink xl:text-5xl">What's on the agenda?</h1>
+            <WeekStrip />
           </div>
           <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
             <ThemeToggle />
@@ -342,7 +345,7 @@ function Dashboard() {
                 key={v.id}
                 onClick={() => setView(v.id)}
                 className={cn(
-                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded-full px-3 py-1 text-xs font-medium",
                   view === v.id
                     ? v.id === "chi"
                       ? "bg-chi text-white"
@@ -358,70 +361,72 @@ function Dashboard() {
       </header>
 
       <main className="mx-auto max-w-[1600px] px-3 pb-16 sm:px-10">
-        {inside && view !== "chi" ? (
-          <HabitAchievements
-            tasks={tasks}
-            projects={projects}
-            tab={habitTab}
-            onTabChange={setHabitTab}
-          />
-        ) : view === "hats" ? (
-          <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              {HATS.map((h) => (
-                <HatColumn
-                  key={h.id}
-                  hat={h.id}
-                  label={h.label}
-                  projects={projects}
-                  tasks={tasks}
-                  onAddProject={() => setProjectDialog({ open: true, hat: h.id, project: null })}
-                  onAddTask={() => setTaskDialog({ open: true, hat: h.id, task: null })}
-                  onEditProject={(p) => setProjectDialog({ open: true, hat: p.hat, project: p })}
-                  onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
-                  onOpenProject={(p) => setOpenProject(p)}
-                />
-              ))}
-            </div>
-            <DragOverlay>
-              {activeTask && (
-                <div
-                  className={cn(
-                    "flex items-center rounded-full px-3 py-1.5 shadow-lg",
-                    pillColor(allProjects.find((p) => p.id === activeTask.projectId)),
-                  )}
-                >
-                  <p className="text-sm leading-snug">{activeTask.name}</p>
-                </div>
-              )}
-            </DragOverlay>
-          </DndContext>
-        ) : view === "chi" ? (
-          <ChiView
-            tasks={allTasks}
-            projects={allProjects}
-            tab={chiTab}
-            onTabChange={setChiTab}
-            showTabs={inside}
-            onNewTask={(goalId) =>
-              setTaskDialog({
-                open: true,
-                space: "chi",
-                task: null,
-                defaultProjectId: goalId ?? undefined,
-              })
-            }
-            onEditTask={(t) => setTaskDialog({ open: true, space: "chi", task: t })}
-            onNewGoal={(passion) => setGoalDialog({ open: true, goal: null, passion })}
-            onEditGoal={(g) => setGoalDialog({ open: true, goal: g })}
-          />
-        ) : (
-          <PriorityList
-            tasks={tasks}
-            projects={projects}
-            onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
-          />
-        )}
+        <Freeze frozen={view !== shownView}>
+          {inside && shownView !== "chi" ? (
+            <HabitAchievements
+              tasks={tasks}
+              projects={projects}
+              tab={habitTab}
+              onTabChange={setHabitTab}
+            />
+          ) : shownView === "hats" ? (
+            <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                {HATS.map((h) => (
+                  <HatColumn
+                    key={h.id}
+                    hat={h.id}
+                    label={h.label}
+                    projects={projects}
+                    tasks={tasks}
+                    onAddProject={() => setProjectDialog({ open: true, hat: h.id, project: null })}
+                    onAddTask={() => setTaskDialog({ open: true, hat: h.id, task: null })}
+                    onEditProject={(p) => setProjectDialog({ open: true, hat: p.hat, project: p })}
+                    onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
+                    onOpenProject={(p) => setOpenProject(p)}
+                  />
+                ))}
+              </div>
+              <DragOverlay>
+                {activeTask && (
+                  <div
+                    className={cn(
+                      "flex items-center rounded-full px-3 py-1.5 shadow-lg",
+                      pillColor(allProjects.find((p) => p.id === activeTask.projectId)),
+                    )}
+                  >
+                    <p className="text-sm leading-snug">{activeTask.name}</p>
+                  </div>
+                )}
+              </DragOverlay>
+            </DndContext>
+          ) : shownView === "chi" ? (
+            <ChiView
+              tasks={allTasks}
+              projects={allProjects}
+              tab={chiTab}
+              onTabChange={setChiTab}
+              showTabs={inside}
+              onNewTask={(goalId) =>
+                setTaskDialog({
+                  open: true,
+                  space: "chi",
+                  task: null,
+                  defaultProjectId: goalId ?? undefined,
+                })
+              }
+              onEditTask={(t) => setTaskDialog({ open: true, space: "chi", task: t })}
+              onNewGoal={(passion) => setGoalDialog({ open: true, goal: null, passion })}
+              onEditGoal={(g) => setGoalDialog({ open: true, goal: g })}
+            />
+          ) : (
+            <PriorityList
+              tasks={tasks}
+              projects={projects}
+              onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
+            />
+          )}
+        </Freeze>
       </main>
 
       <ProjectDialog

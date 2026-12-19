@@ -1,4 +1,5 @@
-// A small burst of confetti from an element, for checking off a task.
+// A small burst of confetti, for checking off a task (from its checkbox) or
+// completing a project or goal (from the middle of the screen). Same speed.
 const COLORS = [
   "oklch(0.58 0.135 0)",
   "oklch(0.562 0.12 255)",
@@ -32,7 +33,7 @@ export function burstConfetti(from: HTMLElement | null) {
     const dx = Math.cos(angle) * speed;
     const dy = Math.sin(angle) * speed;
     const spin = (Math.random() < 0.5 ? -1 : 1) * (240 + Math.random() * 480);
-    const duration = 900 + Math.random() * 500;
+    const duration = 1900 + Math.random() * 900;
     longest = Math.max(longest, duration);
 
     piece.animate(

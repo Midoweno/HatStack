@@ -58,8 +58,8 @@ interface Props {
 const SECTION_ORDER: StarBucket[] = ["today", "priority", "future"];
 const SECTION_LABELS: Record<StarBucket, string> = {
   today: "Today",
-  priority: "Priority",
-  future: "Future",
+  priority: "Next Up",
+  future: "Floating",
 };
 
 const COMPLETE_ANIMATION_MS = 450;

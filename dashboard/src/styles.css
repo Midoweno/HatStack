@@ -313,8 +313,8 @@
 
 .night-shoot {
   position: absolute;
-  width: 90px;
-  height: 1.5px;
+  width: 68px;
+  height: 1.1px;
   background: var(--ink);
   opacity: 0;
   animation: night-shoot 16s linear infinite;

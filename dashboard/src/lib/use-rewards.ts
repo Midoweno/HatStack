@@ -1,13 +1,12 @@
 import { create } from "zustand";
 
-// Treats you promise yourself. Kept on this device only.
+// Fun things to do after finishing something. Kept on this device only.
+export type RewardLevel = 0 | 1 | 2; // little treat → guiltiest pleasure
+
 export interface Reward {
   id: string;
   name: string;
-  kind: "votes" | "week"; // total votes, or tasks finished in one week
-  target: number;
-  earned: boolean;
-  enjoyed: boolean;
+  level: RewardLevel;
 }
 
 const KEY = "hatstack-rewards";
@@ -15,7 +14,8 @@ const KEY = "hatstack-rewards";
 function load(): Reward[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    // Rewards saved before there were levels start as little treats.
+    return Array.isArray(raw) ? raw.map((r) => ({ ...r, level: r.level ?? 0 })) : [];
   } catch {
     return [];
   }
@@ -31,10 +31,9 @@ function save(rewards: Reward[]) {
 
 interface RewardsState {
   rewards: Reward[];
-  add: (name: string, kind: Reward["kind"], target: number) => void;
+  add: (name: string, level: RewardLevel) => void;
+  move: (id: string, level: RewardLevel) => void;
   remove: (id: string) => void;
-  markEarned: (id: string) => void;
-  enjoy: (id: string) => void;
 }
 
 export const useRewards = create<RewardsState>((set, get) => {
@@ -44,14 +43,8 @@ export const useRewards = create<RewardsState>((set, get) => {
   };
   return {
     rewards: load(),
-    add: (name, kind, target) =>
-      update([
-        ...get().rewards,
-        { id: crypto.randomUUID(), name, kind, target, earned: false, enjoyed: false },
-      ]),
+    add: (name, level) => update([...get().rewards, { id: crypto.randomUUID(), name, level }]),
+    move: (id, level) => update(get().rewards.map((r) => (r.id === id ? { ...r, level } : r))),
     remove: (id) => update(get().rewards.filter((r) => r.id !== id)),
-    markEarned: (id) =>
-      update(get().rewards.map((r) => (r.id === id ? { ...r, earned: true } : r))),
-    enjoy: (id) => update(get().rewards.map((r) => (r.id === id ? { ...r, enjoyed: true } : r))),
   };
 });

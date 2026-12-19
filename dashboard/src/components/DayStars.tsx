@@ -11,7 +11,7 @@ const STARS = Array.from({ length: 30 }, (_, i) => {
   return {
     left: (rand(i, 3) * 105 - 3).toFixed(1),
     top: (rand(i, 4) * 100 - 6).toFixed(1),
-    size: Math.round(15 + rand(i, 5) * 10),
+    size: Math.round(11 + rand(i, 5) * 8),
     opacity: (0.6 + rand(i, 6) * 0.25).toFixed(2),
     dx: (Math.sin(rad) * 110).toFixed(1),
     dy: (Math.cos(rad) * 110).toFixed(1),

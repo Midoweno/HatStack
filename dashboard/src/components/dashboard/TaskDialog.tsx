@@ -487,7 +487,7 @@ export function TaskDialog({
                         : "text-ink-faint hover:text-ink-soft",
                     )}
                   >
-                    {b === "priority" ? "Prio" : b === "today" ? "Today" : "Future"}
+                    {b === "priority" ? "Next Up" : b === "today" ? "Today" : "Floating"}
                   </button>
                 ))}
               </div>

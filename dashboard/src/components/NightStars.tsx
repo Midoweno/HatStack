@@ -7,7 +7,7 @@ const rand = (i: number, n: number) => {
 const STARS = Array.from({ length: 70 }, (_, i) => ({
   left: (rand(i, 1) * 100).toFixed(2),
   top: (rand(i, 2) * 100).toFixed(2),
-  size: (1 + rand(i, 3) * 2).toFixed(1),
+  size: (0.75 + rand(i, 3) * 1.5).toFixed(2),
   duration: (2.5 + rand(i, 4) * 4).toFixed(1),
   delay: (-rand(i, 5) * 6).toFixed(1),
 }));

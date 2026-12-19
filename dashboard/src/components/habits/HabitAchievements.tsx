@@ -1,23 +1,29 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
   CalendarDays,
-  Check,
   ChevronDown,
   CircleCheck,
   FolderCheck,
   Gift,
-  Plus,
-  Trash2,
   Trophy,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import type { Project, Task } from "@/lib/dashboard-types";
 import { computeHabitStats, type DoneProject, type HabitMonth } from "@/lib/habit-stats";
 import { projectColor } from "@/lib/project-colors";
-import { useRewards, type Reward } from "@/lib/use-rewards";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useRewards, type Reward, type RewardLevel } from "@/lib/use-rewards";
 import { cn } from "@/lib/utils";
 import { DonePanel, Hero } from "@/components/achievements/DonePanel";
 
@@ -35,140 +41,6 @@ const TABS: { id: HabitTab; label: string; icon: LucideIcon }[] = [
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-function RewardRow({
-  reward,
-  total,
-  weekCount,
-}: {
-  reward: Reward;
-  total: number;
-  weekCount: number;
-}) {
-  const remove = useRewards((s) => s.remove);
-  const enjoy = useRewards((s) => s.enjoy);
-  const markEarned = useRewards((s) => s.markEarned);
-  const current = reward.kind === "votes" ? total : weekCount;
-  const met = current >= reward.target;
-
-  // Once earned it stays earned, even after a new week starts.
-  useEffect(() => {
-    if (met && !reward.earned) markEarned(reward.id);
-  }, [met, reward.earned, reward.id, markEarned]);
-
-  const earned = reward.earned || met;
-  const when =
-    reward.kind === "votes"
-      ? `${plural(reward.target, "task")}`
-      : `${plural(reward.target, "task")} in a week`;
-
-  return (
-    <div className={cn("text-sm", reward.enjoyed && "opacity-60")}>
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate">
-          <Gift className="mr-1.5 inline h-4 w-4 text-[oklch(0.572_0.12_48)]" />
-          {reward.name} <span className="text-ink-faint">· {when}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {reward.enjoyed ? (
-            <span className="text-xs text-ink-faint">Enjoyed</span>
-          ) : earned ? (
-            <button
-              type="button"
-              onClick={() => enjoy(reward.id)}
-              className="rounded-full bg-ink px-3 py-0.5 text-xs font-medium text-background"
-            >
-              Earned! Enjoy it
-            </button>
-          ) : (
-            <span className="text-xs tabular-nums text-ink-faint">
-              {Math.min(current, reward.target)} / {reward.target}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => remove(reward.id)}
-            aria-label={`Delete reward ${reward.name}`}
-            className="text-ink-faint hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </span>
-      </div>
-      <div className="h-1.5 rounded-full bg-ink/10">
-        <div
-          className="h-full rounded-full bg-[oklch(0.572_0.12_48)] transition-all duration-700"
-          style={{ width: `${earned ? 100 : Math.min(100, (current / reward.target) * 100)}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function AddReward({ onDone }: { onDone: () => void }) {
-  const add = useRewards((s) => s.add);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<Reward["kind"]>("votes");
-  const [target, setTarget] = useState("");
-  const n = Number(target);
-  const ready = name.trim() !== "" && n >= 1;
-
-  const submit = () => {
-    if (!ready) return;
-    add(name.trim(), kind, Math.round(n));
-    onDone();
-  };
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-      className="mb-4 space-y-2 rounded-xl border border-hairline p-3"
-    >
-      <Input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="A new notebook"
-        autoFocus
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-full border border-hairline bg-surface p-0.5">
-          {(
-            [
-              ["votes", "Total tasks"],
-              ["week", "Tasks in a week"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setKind(id)}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium",
-                kind === id ? "bg-ink text-background" : "text-ink-faint hover:text-ink-soft",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <Input
-          type="number"
-          min={1}
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder={kind === "votes" ? "150" : "15"}
-          className="h-8 w-24"
-        />
-        <Button type="submit" size="sm" className="ml-auto" disabled={!ready}>
-          Add reward
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 function ProjectRow({ item }: { item: DoneProject }) {
   const [open, setOpen] = useState(false);
@@ -327,33 +199,102 @@ function CalendarPage({ stats }: { stats: ReturnType<typeof computeHabitStats> }
   );
 }
 
-function RewardsPage({ total, weekCount }: { total: number; weekCount: number }) {
-  const rewards = useRewards((s) => s.rewards);
-  const [adding, setAdding] = useState(false);
+// The spectrum, mildest first; each card is darker than the one before.
+const REWARD_LEVELS: { level: RewardLevel; label: string; card: string }[] = [
+  { level: 0, label: "Little treat", card: "bg-hairline/50 text-ink" },
+  { level: 1, label: "Proper treat", card: "bg-ink-faint/40 text-ink" },
+  { level: 2, label: "Guiltiest pleasure", card: "bg-ink text-background" },
+];
+
+function RewardItem({ reward }: { reward: Reward }) {
+  const remove = useRewards((s) => s.remove);
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: reward.id,
+  });
   return (
-    <section className="rounded-2xl border border-hairline-strong bg-surface p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h3 className="font-display text-xl text-ink">Rewards you set</h3>
-        <button
-          type="button"
-          onClick={() => setAdding((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-ink"
-        >
-          <Plus className="h-3.5 w-3.5" /> Add a reward
-        </button>
-      </div>
-      {adding && <AddReward onDone={() => setAdding(false)} />}
-      {rewards.length === 0 && !adding ? (
-        <p className="text-sm text-ink-soft">
-          Pick a treat you'd actually look forward to. A reward makes a habit stick.
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {rewards.map((r) => (
-            <RewardRow key={r.id} reward={r} total={total} weekCount={weekCount} />
+    <li
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
+      className={cn(
+        "flex cursor-grab items-center gap-2 rounded-lg py-1 text-sm",
+        isDragging && "relative z-20 cursor-grabbing bg-surface px-2 text-ink shadow-lg",
+      )}
+    >
+      <span className="min-w-0 flex-1 break-words">{reward.name}</span>
+      <button
+        type="button"
+        onClick={() => remove(reward.id)}
+        className="shrink-0 rounded p-1 opacity-50 hover:opacity-100"
+        aria-label={`Remove ${reward.name}`}
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </li>
+  );
+}
+
+function RewardCard({ level, label, card }: (typeof REWARD_LEVELS)[number]) {
+  const rewards = useRewards((s) => s.rewards);
+  const add = useRewards((s) => s.add);
+  const [name, setName] = useState("");
+  const { setNodeRef, isOver } = useDroppable({ id: `level-${level}`, data: { level } });
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn("flex flex-col rounded-xl p-3", card, isOver && "ring-2 ring-ink-soft")}
+    >
+      <h4 className="mb-1 text-sm font-semibold">{label}</h4>
+      <ul className="mb-2 flex-1">
+        {rewards
+          .filter((r) => r.level === level)
+          .map((r) => (
+            <RewardItem key={r.id} reward={r} />
+          ))}
+      </ul>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          add(name.trim(), level);
+          setName("");
+        }}
+      >
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Add one…"
+          aria-label={`New ${label.toLowerCase()}`}
+          enterKeyHint="done"
+          className="w-full border-b border-current/30 bg-transparent py-1 text-sm outline-none placeholder:text-current placeholder:opacity-60 focus:border-current"
+        />
+      </form>
+    </div>
+  );
+}
+
+// Fun things to do after finishing something, from mild to guilty.
+function RewardsPage() {
+  const move = useRewards((s) => s.move);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
+  const onDragEnd = (e: DragEndEvent) => {
+    const level = e.over?.data.current?.level as RewardLevel | undefined;
+    if (level !== undefined) move(String(e.active.id), level);
+  };
+  return (
+    <section className="relative z-[11] rounded-2xl border border-hairline-strong bg-surface p-4">
+      <h3 className="mb-3 font-display text-xl text-ink">Rewards</h3>
+      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {REWARD_LEVELS.map((l) => (
+            <RewardCard key={l.level} {...l} />
           ))}
         </div>
-      )}
+      </DndContext>
     </section>
   );
 }
@@ -378,9 +319,7 @@ export function HabitAchievements({ tasks, projects, tab, onTabChange }: Props) 
       {tab === "done" && <DonePanel tone="ink" counts={stats.counts} label="tasks completed" />}
       {tab === "projects" && <ProjectsPage items={stats.projectsDone} />}
       {tab === "calendar" && <CalendarPage stats={stats} />}
-      {tab === "rewards" && (
-        <RewardsPage total={stats.counts.total} weekCount={stats.counts.weekCount} />
-      )}
+      {tab === "rewards" && <RewardsPage />}
 
       <nav
         aria-label="Achievement sections"

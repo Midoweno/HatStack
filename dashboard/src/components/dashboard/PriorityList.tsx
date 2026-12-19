@@ -49,17 +49,17 @@ const COLUMNS: { id: Bucket; label: string; empty: string }[] = [
   {
     id: "today",
     label: "Today",
-    empty: "Drag a task here from Priority or Future that you need to finish today.",
+    empty: "Drag a task here from Next Up or Floating that you need to finish today.",
   },
   {
     id: "priority",
-    label: "Priority",
-    empty: "Drag a task here from Future when it's ready to act on.",
+    label: "Next Up",
+    empty: "Drag a task here from Floating when it's ready to act on.",
   },
   {
     id: "future",
-    label: "Future",
-    empty: "Newly starred tasks land here — drag into Priority when ready.",
+    label: "Floating",
+    empty: "Newly starred tasks land here — drag into Next Up when ready.",
   },
 ];
 

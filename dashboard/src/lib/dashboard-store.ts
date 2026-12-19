@@ -1,3 +1,4 @@
+import { burstConfetti } from "./confetti";
 import { create } from "zustand";
 import { addDays, addMonths, addWeeks, addYears, format, isAfter, parseISO } from "date-fns";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -509,7 +510,11 @@ export const useDashboard = create<Store>()((set, get) => ({
         .then(({ error }) => error && reportError("move project tasks", error));
     }
   },
-  completeProject: (id) => get().updateProject(id, { completed: true, completedAt: Date.now() }),
+  completeProject: (id) => {
+    // Here so every way of completing a project or goal celebrates.
+    burstConfetti(null);
+    get().updateProject(id, { completed: true, completedAt: Date.now() });
+  },
   uncompleteProject: (id) =>
     get().updateProject(id, { completed: false, completedAt: undefined }),
   deleteProject: (id) => {
