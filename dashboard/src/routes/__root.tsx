@@ -12,6 +12,8 @@ import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
 import { FestiveDecor } from "@/components/Festive";
+import { DayStars } from "@/components/DayStars";
+import { NightStars } from "@/components/NightStars";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -155,6 +157,8 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <FestiveDecor />
+      <NightStars />
+      <DayStars />
       <Toaster position="bottom-right" richColors />
     </QueryClientProvider>
   );

@@ -79,9 +79,19 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
     onOpenChange(false);
   };
 
+  // Enter creates the project, like the task dialog. Shift+Enter is left alone
+  // (a new line in the notes), as are buttons and the open hat dropdown.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    const target = e.target as HTMLElement;
+    if (target.tagName === "BUTTON" || target.getAttribute("role") === "combobox") return;
+    e.preventDefault();
+    submit();
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onKeyDown={handleKeyDown}>
         <DialogHeader>
           <DialogTitle>{project ? "Edit project" : "New project"}</DialogTitle>
         </DialogHeader>
@@ -128,11 +138,7 @@ export function ProjectDialog({ open, onOpenChange, defaultHat, project }: Props
           <div className="space-y-1.5">
             <Label>Due date</Label>
             <div className="flex gap-2">
-              <Input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-              />
+              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
               <Button
                 type="button"
                 variant="outline"

@@ -2,9 +2,19 @@ import { Check } from "lucide-react";
 import { PROJECT_COLORS } from "@/lib/project-colors";
 import { cn } from "@/lib/utils";
 
-export function ColorPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function ColorPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
   return (
-    <div className="flex flex-wrap gap-2.5 py-1" role="radiogroup" aria-label="Color">
+    <div
+      className="grid grid-cols-8 justify-items-center gap-2.5 py-1"
+      role="radiogroup"
+      aria-label="Color"
+    >
       {PROJECT_COLORS.map((c) => (
         <button
           key={c.id}

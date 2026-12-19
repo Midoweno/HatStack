@@ -14,6 +14,7 @@ import {
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Project, StarBucket, Task } from "@/lib/dashboard-types";
 import { pillColor } from "@/lib/project-colors";
+import { useDueStyle, type DueStyle } from "@/lib/use-due-style";
 import { useDashboard } from "@/lib/dashboard-store";
 import { cn } from "@/lib/utils";
 import { TaskItem } from "./TaskItem";
@@ -32,6 +33,11 @@ type ColumnState = Record<Bucket, string[]>;
 // display-only; they never touch starOrder, so switching back to Default
 // always restores exactly how things were left.
 type SortMode = "default" | "dueDate" | "project";
+
+const DUE_STYLES: { id: DueStyle; label: string }[] = [
+  { id: "countdown", label: "Countdown" },
+  { id: "date", label: "Calendar date" },
+];
 
 const SORT_MODES: { id: SortMode; label: string }[] = [
   { id: "default", label: "Default" },
@@ -105,6 +111,8 @@ export function PriorityList({ tasks, projects, onEditTask }: Props) {
   const [columns, setColumns] = useState<ColumnState>(storeColumns);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>("default");
+  const dueStyle = useDueStyle((s) => s.style);
+  const setDueStyle = useDueStyle((s) => s.setStyle);
 
   useEffect(() => {
     if (activeId) return;
@@ -174,7 +182,27 @@ export function PriorityList({ tasks, projects, onEditTask }: Props) {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <div
+          className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
+          aria-label="How due dates are shown"
+          role="group"
+        >
+          {DUE_STYLES.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setDueStyle(d.id)}
+              aria-pressed={dueStyle === d.id}
+              className={cn(
+                "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                dueStyle === d.id ? "bg-ink text-background" : "text-ink-faint hover:text-ink-soft",
+              )}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
         <div className="inline-flex rounded-full border border-hairline bg-surface p-0.5">
           {SORT_MODES.map((m) => (
             <button

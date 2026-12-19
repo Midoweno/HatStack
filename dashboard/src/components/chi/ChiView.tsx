@@ -25,6 +25,8 @@ interface Props {
   projects: Project[];
   tab: ChiTab;
   onTabChange: (tab: ChiTab) => void;
+  // The section bar is hidden until G (or the header button) brings it up.
+  showTabs: boolean;
   onNewTask: (goalId: string | null) => void;
   onEditTask: (task: Task) => void;
   onNewGoal: (passion?: string) => void;
@@ -90,30 +92,30 @@ export function ChiView(props: Props) {
         />
       )}
       {tab === "months" && <ChiMonths tasks={props.tasks} projects={props.projects} />}
-      {tab === "achievements" && (
-        <ChiAchievements tasks={props.tasks} projects={props.projects} />
-      )}
+      {tab === "achievements" && <ChiAchievements tasks={props.tasks} projects={props.projects} />}
 
-      <nav
-        aria-label="CHI sections"
-        className="sticky bottom-4 z-20 mx-auto mt-10 flex w-fit items-center gap-1 rounded-full border border-hairline-strong bg-surface/90 p-1.5 shadow-lg backdrop-blur"
-      >
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            aria-current={tab === id ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors",
-              tab === id ? "bg-chi-soft text-chi" : "text-ink-faint hover:text-ink-soft",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            <span className={cn(tab !== id && "hidden sm:inline")}>{label}</span>
-          </button>
-        ))}
-      </nav>
+      {props.showTabs && (
+        <nav
+          aria-label="CHI sections"
+          className="sticky bottom-4 z-20 mx-auto mt-10 flex w-fit items-center gap-1 rounded-full border border-hairline-strong bg-surface/90 p-1.5 shadow-lg backdrop-blur"
+        >
+          {TABS.filter((t) => t.id !== "goals").map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors",
+                tab === id ? "bg-chi-soft text-chi" : "text-ink-faint hover:text-ink-soft",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              <span className={cn(tab !== id && "hidden sm:inline")}>{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

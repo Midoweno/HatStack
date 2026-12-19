@@ -9,8 +9,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { Archive, LogOut, Plus } from "lucide-react";
-import { format } from "date-fns";
+import { Archive, LayoutList, LogOut, Plus, Settings, TreePine, Trophy } from "lucide-react";
 import { HATS, type Hat, type Project, type Space, type Task } from "@/lib/dashboard-types";
 import { useDashboard } from "@/lib/dashboard-store";
 import { useAuth } from "@/lib/use-auth";
@@ -18,10 +17,23 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { DateTile } from "@/components/DateTile";
+import {
+  HABIT_TAB_ORDER,
+  HabitAchievements,
+  type HabitTab,
+} from "@/components/habits/HabitAchievements";
 import { pillColor } from "@/lib/project-colors";
-import { FestiveToggle } from "@/components/Festive";
 import { useFestive } from "@/lib/use-festive";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { HatColumn } from "@/components/dashboard/HatColumn";
 import { PriorityList } from "@/components/dashboard/PriorityList";
 import { ProjectDialog } from "@/components/dashboard/ProjectDialog";
@@ -40,15 +52,11 @@ const VIEWS: { id: ViewMode; label: string }[] = [
   { id: "chi", label: "CHI" },
 ];
 
-// Left/Right arrows walk these in order and stop at either end.
-const ARROW_STOPS: { view: ViewMode; chiTab?: ChiTab }[] = [
-  { view: "hats" },
-  { view: "priority" },
-  { view: "chi", chiTab: "goals" },
-  { view: "chi", chiTab: "progress" },
-  { view: "chi", chiTab: "months" },
-  { view: "chi", chiTab: "achievements" },
-];
+// Left/Right arrows walk the main tabs in this order and stop at either end.
+const ARROW_ORDER: ViewMode[] = ["hats", "priority", "chi"];
+// Pressing G on CHI goes "inside" it; the arrows then walk these instead.
+// Goals is the normal CHI view; G steps into these.
+const CHI_TAB_ORDER: ChiTab[] = ["progress", "months", "achievements"];
 
 export const Route = createFileRoute("/")({
   component: IndexRoute,
@@ -147,7 +155,17 @@ function Dashboard() {
   const [openProject, setOpenProject] = useState<Project | null>(null);
   const [view, setView] = useState<ViewMode>("priority");
   const festive = useFestive((s) => s.on);
+  const inSeason = useFestive((s) => s.inSeason);
+  const toggleFestive = useFestive((s) => s.toggle);
   const [chiTab, setChiTab] = useState<ChiTab>("goals");
+  const [habitTab, setHabitTab] = useState<HabitTab>("done");
+  // True after pressing G (or the trophy button). On CHI, Left/Right then move
+  // through its tabs instead of between Hats / Priority / CHI; on Hats and
+  // Priority it shows the Achievements page. G again goes back out.
+  const [inside, setInside] = useState(false);
+  useEffect(() => {
+    setInside(false);
+  }, [view]);
   // New CHI tasks go to the current (top) goal unless a goal was chosen.
   const currentGoalId = activeGoalsInOrder(allProjects)[0]?.id;
   const openNewTask = () =>
@@ -158,7 +176,8 @@ function Dashboard() {
     );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
-  // "N" opens New Task, and Left/Right arrows cycle the view tabs — unless
+  // "N" opens New Task, "P" a new project (goal on CHI), "G" goes in and out of a section's own tabs, and
+  // Left/Right arrows cycle the view tabs — unless
   // the user is typing somewhere (including navigating a date input's
   // segments with the arrow keys) or another dialog is already up.
   useEffect(() => {
@@ -167,26 +186,52 @@ function Dashboard() {
     if (dialogsOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Skip only while typing: a focused checkbox/button input shouldn't
+      // swallow the shortcuts.
       const target = e.target as HTMLElement;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable) {
-        return;
-      }
+      const typing =
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable ||
+        (target.tagName === "INPUT" &&
+          !["checkbox", "radio", "button", "submit", "reset", "range", "file"].includes(
+            (target as HTMLInputElement).type,
+          ));
+      if (typing) return;
       if (e.key.toLowerCase() === "n") {
         e.preventDefault();
         openNewTask();
+      } else if (e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        // A CHI project is a goal.
+        if (view === "chi") setGoalDialog({ open: true, goal: null });
+        else setProjectDialog({ open: true, project: null });
+      } else if (e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        // On CHI, going in lands on Progress and going out returns to Goals
+        // (the normal view); on Hats / Priority it opens or closes the
+        // Achievements page.
+        if (view === "chi") setChiTab(inside ? "goals" : "progress");
+        else setHabitTab("done");
+        setInside(!inside);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        const at = ARROW_STOPS.findIndex(
-          (stop) => stop.view === view && (!stop.chiTab || stop.chiTab === chiTab),
-        );
-        const next = ARROW_STOPS[at + (e.key === "ArrowRight" ? 1 : -1)];
-        if (!next) return;
-        setView(next.view);
-        if (next.chiTab) setChiTab(next.chiTab);
+        const step = e.key === "ArrowRight" ? 1 : -1;
+        if (inside && view === "chi") {
+          const nextTab = CHI_TAB_ORDER[CHI_TAB_ORDER.indexOf(chiTab) + step];
+          if (nextTab) setChiTab(nextTab);
+        } else if (inside) {
+          const nextTab = HABIT_TAB_ORDER[HABIT_TAB_ORDER.indexOf(habitTab) + step];
+          if (nextTab) setHabitTab(nextTab);
+        } else {
+          const next = ARROW_ORDER[ARROW_ORDER.indexOf(view) + step];
+          if (next) setView(next);
+        }
       }
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    // Capture phase, so no component's stopPropagation can swallow a shortcut.
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [
     projectDialog.open,
     taskDialog.open,
@@ -195,6 +240,8 @@ function Dashboard() {
     openProject,
     view,
     chiTab,
+    habitTab,
+    inside,
     currentGoalId,
   ]);
 
@@ -215,73 +262,110 @@ function Dashboard() {
 
   const activeTask = activeTaskId ? tasks.find((t) => t.id === activeTaskId) : null;
 
-  const today = useMemo(() => format(new Date(), "EEEE, MMMM d"), []);
-
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
       <header className="mx-auto max-w-[1600px] px-4 pt-8 pb-5 sm:px-10 sm:pt-10 sm:pb-6">
-        <div className="flex flex-col gap-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.18em] text-ink-faint">
-              {today}
-              {festive && <span className="text-chi"> · Happy holidays</span>}
-            </p>
-            <h1 className="mt-1 font-display text-4xl text-ink sm:text-5xl">
-              What's on the agenda?
-            </h1>
-            <div className="mt-3 inline-flex rounded-full border border-hairline bg-surface p-0.5">
-              {VIEWS.map((v) => (
-                <button
-                  key={v.id}
-                  onClick={() => setView(v.id)}
-                  className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                    view === v.id
-                      ? v.id === "chi"
-                        ? "bg-chi text-white"
-                        : "bg-ink text-background"
-                      : "text-ink-faint hover:text-ink-soft",
-                  )}
-                >
-                  {v.label}
-                </button>
-              ))}
+        <div className="flex flex-col gap-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-5">
+            <DateTile />
+            <div className="min-w-0">
+              <h1 className="font-display text-4xl text-ink xl:text-5xl">What's on the agenda?</h1>
+              {festive && (
+                <p className="mt-1 text-xs uppercase tracking-[0.18em] text-chi">Happy holidays</p>
+              )}
             </div>
           </div>
-          <div className="flex flex-wrap shrink-0 items-center gap-2">
-            <FestiveToggle />
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
             <ThemeToggle />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setArchiveOpen(true)}
-              className="text-ink-soft"
-            >
-              <Archive className="mr-1.5 h-4 w-4" />
-              Archive
-            </Button>
-            <Button
-              size="sm"
-              onClick={openNewTask}
-            >
-              <Plus className="mr-1 h-4 w-4" />
-              New task
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => supabase.auth.signOut()}
-              className="text-ink-soft"
-            >
-              <LogOut className="mr-1.5 h-4 w-4" />
-              Sign out
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-ink-faint"
+                  aria-label="Settings"
+                  title="Settings"
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-52">
+                <DropdownMenuItem onSelect={openNewTask}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  New task
+                  <DropdownMenuShortcut>N</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    if (view === "chi") setChiTab(inside ? "goals" : "progress");
+                    else setHabitTab("done");
+                    setInside(!inside);
+                  }}
+                >
+                  {view === "chi" ? (
+                    <LayoutList className="mr-2 h-4 w-4" />
+                  ) : (
+                    <Trophy className="mr-2 h-4 w-4" />
+                  )}
+                  {view === "chi"
+                    ? inside
+                      ? "Hide CHI sections"
+                      : "Show CHI sections"
+                    : inside
+                      ? "Back to tasks"
+                      : "Achievements"}
+                  <DropdownMenuShortcut>G</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
+                  <Archive className="mr-2 h-4 w-4" />
+                  Archive
+                </DropdownMenuItem>
+                {inSeason && (
+                  <DropdownMenuItem onSelect={toggleFestive}>
+                    <TreePine className="mr-2 h-4 w-4" />
+                    {festive ? "Turn off Christmas theme" : "Turn on Christmas theme"}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => supabase.auth.signOut()}>
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        <div className="mt-4 flex justify-center">
+          <div className="inline-flex rounded-full border border-hairline bg-surface p-0.5">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                onClick={() => setView(v.id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  view === v.id
+                    ? v.id === "chi"
+                      ? "bg-chi text-white"
+                      : "bg-ink text-background"
+                    : "text-ink-faint hover:text-ink-soft",
+                )}
+              >
+                {v.label}
+              </button>
+            ))}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1600px] px-3 pb-16 sm:px-10">
-        {view === "hats" ? (
+        {inside && view !== "chi" ? (
+          <HabitAchievements
+            tasks={tasks}
+            projects={projects}
+            tab={habitTab}
+            onTabChange={setHabitTab}
+          />
+        ) : view === "hats" ? (
           <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               {HATS.map((h) => (
@@ -291,18 +375,10 @@ function Dashboard() {
                   label={h.label}
                   projects={projects}
                   tasks={tasks}
-                  onAddProject={() =>
-                    setProjectDialog({ open: true, hat: h.id, project: null })
-                  }
-                  onAddTask={() =>
-                    setTaskDialog({ open: true, hat: h.id, task: null })
-                  }
-                  onEditProject={(p) =>
-                    setProjectDialog({ open: true, hat: p.hat, project: p })
-                  }
-                  onEditTask={(t) =>
-                    setTaskDialog({ open: true, hat: t.hat, task: t })
-                  }
+                  onAddProject={() => setProjectDialog({ open: true, hat: h.id, project: null })}
+                  onAddTask={() => setTaskDialog({ open: true, hat: h.id, task: null })}
+                  onEditProject={(p) => setProjectDialog({ open: true, hat: p.hat, project: p })}
+                  onEditTask={(t) => setTaskDialog({ open: true, hat: t.hat, task: t })}
                   onOpenProject={(p) => setOpenProject(p)}
                 />
               ))}
@@ -326,6 +402,7 @@ function Dashboard() {
             projects={allProjects}
             tab={chiTab}
             onTabChange={setChiTab}
+            showTabs={inside}
             onNewTask={(goalId) =>
               setTaskDialog({
                 open: true,
@@ -357,9 +434,7 @@ function Dashboard() {
       />
       <TaskDialog
         open={taskDialog.open}
-        onOpenChange={(v) =>
-          setTaskDialog((s) => ({ ...s, open: v, task: v ? s.task : null }))
-        }
+        onOpenChange={(v) => setTaskDialog((s) => ({ ...s, open: v, task: v ? s.task : null }))}
         defaultHat={taskDialog.hat}
         defaultProjectId={taskDialog.defaultProjectId}
         task={taskDialog.task}

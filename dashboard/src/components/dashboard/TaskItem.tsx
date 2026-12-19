@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import type { Project, StarBucket, Task } from "@/lib/dashboard-types";
 import { HATS } from "@/lib/dashboard-types";
 import { pillColor, projectColor } from "@/lib/project-colors";
+import { useDueStyle } from "@/lib/use-due-style";
+import { burstConfetti } from "@/lib/confetti";
 import { useDashboard } from "@/lib/dashboard-store";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -137,6 +139,44 @@ const TILE_STYLES = {
   overdue: "animate-due-pulse border-ink bg-ink text-background outline-2 outline-offset-2 outline-ink",
 } as const;
 
+// The same tile as a little calendar page. Today and late replace the month
+// in the top band so they still stand out.
+function DateTileDue({ tier, date }: { tier: keyof typeof TILE_STYLES; date: Date }) {
+  const band = tier === "today" ? "Today" : tier === "overdue" ? "Late" : format(date, "MMM");
+  // A late date from an earlier month needs the month to be readable.
+  const foot =
+    tier === "overdue" && date.getMonth() !== new Date().getMonth()
+      ? format(date, "MMM")
+      : format(date, "EEE");
+
+  return (
+    <div
+      aria-label={`Due ${format(date, "EEEE, MMMM d")}`}
+      className={cn(
+        "w-[50px] shrink-0 overflow-hidden rounded-lg border-[1.5px] text-center sm:w-[62px]",
+        TILE_STYLES[tier],
+      )}
+    >
+      <span
+        className={cn(
+          "block py-1 text-[9px] font-bold uppercase leading-none tracking-[0.12em]",
+          tier === "overdue"
+            ? "bg-chi text-white"
+            : tier === "today"
+              ? "border-b border-background/30"
+              : "bg-ink/10",
+        )}
+      >
+        {band}
+      </span>
+      <span className="mt-0.5 block font-display text-[22px] leading-tight">{format(date, "d")}</span>
+      <span className="block pb-1 text-[9px] font-semibold uppercase leading-none tracking-[0.1em] opacity-70">
+        {foot}
+      </span>
+    </div>
+  );
+}
+
 function DeadlineTile({
   tier,
   days,
@@ -212,11 +252,14 @@ export function TaskItem({
     setPhase("idle");
   };
 
+  const checkRef = useRef<HTMLDivElement>(null);
+
   const handleToggle = () => {
     if (task.completed) {
       toggleTask(task.id);
       return;
     }
+    burstConfetti(checkRef.current);
     setPhase("checking");
   };
 
@@ -254,8 +297,8 @@ export function TaskItem({
         ? { transform: `translate3d(${hatDrag.transform.x}px, ${hatDrag.transform.y}px, 0)` }
         : undefined;
 
-  const { days, overdue, label: dueLabel } = dueInfo(task.dueDate);
-  const dueChip = dueChipFor(days, task.completed);
+  const { days, overdue, label } = dueInfo(task.dueDate);
+  const dueStyle = useDueStyle((s) => s.style);
 
   // Countdown tile for any task with a date (Priority view only). It counts
   // down to the recurrence end date for a "daily until due" series, and to
@@ -275,6 +318,10 @@ export function TaskItem({
             ? "soon"
             : "far";
   const showDeadlineTile = large && !task.completed && deadlineTier !== null;
+  // In calendar-date mode the tile says when, so nothing on the bar counts down.
+  const showDate = showDeadlineTile && dueStyle === "date";
+  const dueChip = showDate ? null : dueChipFor(days, task.completed);
+  const dueLabel = showDate ? null : label;
   const hatLabel = chi ? undefined : HATS.find((h) => h.id === task.hat)?.label;
 
   // Up/down arrows between the Today / Priority / Future sections (Default
@@ -356,13 +403,14 @@ export function TaskItem({
           {...attributes}
           {...listeners}
           className={cn(
-            "group relative flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-transparent px-2 py-2 transition-colors hover:border-hairline hover:bg-surface-elevated active:cursor-grabbing",
+            "group relative z-[11] flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-transparent px-2 py-2 transition-colors hover:border-hairline hover:bg-surface-elevated active:cursor-grabbing",
             large && "gap-2 px-1.5 py-2 sm:gap-2.5 sm:px-2.5 sm:py-2.5",
             isDragging && "opacity-0",
             phase === "leaving" && "opacity-0 transition-opacity duration-200",
           )}
         >
           <div
+            ref={checkRef}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
             className="shrink-0"
@@ -456,7 +504,11 @@ export function TaskItem({
             )}
           </div>
 
-          {showDeadlineTile && deadlineTier && deadlineDays !== null && (
+          {showDate && deadlineTier && deadlineDate && (
+            <DateTileDue tier={deadlineTier} date={parseISO(deadlineDate)} />
+          )}
+
+          {!showDate && showDeadlineTile && deadlineTier && deadlineDays !== null && (
             <DeadlineTile
               tier={deadlineTier}
               days={deadlineDays}

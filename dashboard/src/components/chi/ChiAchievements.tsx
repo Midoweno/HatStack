@@ -1,20 +1,16 @@
 import { useMemo } from "react";
 import { format } from "date-fns";
-import { Trophy } from "lucide-react";
 import { useDashboard } from "@/lib/dashboard-store";
 import type { Project, Task } from "@/lib/dashboard-types";
-import { computeChiStats, goalCurrent } from "@/lib/chi-stats";
-import { computeAchievements } from "@/lib/chi-achievements";
-import { cn } from "@/lib/utils";
+import { goalCurrent } from "@/lib/chi-stats";
+import { computeDoneCounts } from "@/lib/done-counts";
 import { projectColor } from "@/lib/project-colors";
+import { DonePanel } from "@/components/achievements/DonePanel";
+import { cn } from "@/lib/utils";
 
 export function ChiAchievements({ tasks, projects }: { tasks: Task[]; projects: Project[] }) {
   const uncompleteProject = useDashboard((s) => s.uncompleteProject);
-  const achievements = useMemo(
-    () => computeAchievements(computeChiStats(tasks, projects)),
-    [tasks, projects],
-  );
-  const earned = achievements.filter((a) => a.earned).length;
+  const counts = useMemo(() => computeDoneCounts(tasks.filter((t) => t.space === "chi")), [tasks]);
 
   const achievedGoals = useMemo(
     () =>
@@ -33,83 +29,45 @@ export function ChiAchievements({ tasks, projects }: { tasks: Task[]; projects: 
   };
 
   return (
-    <div className="space-y-12">
-      {achievedGoals.length > 0 && (
-        <section>
-          <h3 className="mb-3 px-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-chi">
-            Goals achieved · {achievedGoals.length}
+    <div className="space-y-4">
+      <DonePanel counts={counts} label="chi tasks completed" />
+
+      <section className="rounded-2xl border border-hairline-strong bg-surface px-4 py-3">
+        <div className="flex items-baseline justify-between">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+            Goals achieved
           </h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <span className="text-sm tabular-nums text-ink-soft">{achievedGoals.length}</span>
+        </div>
+        {achievedGoals.length === 0 ? (
+          <p className="py-3 text-sm text-ink-soft">Finish a goal and it lands here.</p>
+        ) : (
+          <div className="mt-1">
             {achievedGoals.map((g) => (
-              <article
+              <div
                 key={g.id}
-                className="flex items-start gap-3 rounded-2xl border border-chi/40 bg-chi-soft/50 p-4"
+                className="flex items-center gap-3 border-t border-hairline py-3 first:border-t-0"
               >
-                <div
-                  className={cn(
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white",
-                    projectColor(g).fill,
-                  )}
+                <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", projectColor(g).fill)} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">{g.name}</span>
+                  {g.passion && <span className="block text-xs text-ink-faint">{g.passion}</span>}
+                </span>
+                <span className="shrink-0 text-right text-xs text-ink-faint">
+                  {resultOf(g)}
+                  {g.completedAt ? ` · ${format(new Date(g.completedAt), "MMM d")}` : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => uncompleteProject(g.id)}
+                  className="shrink-0 text-[11px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
                 >
-                  <Trophy className="h-5 w-5" strokeWidth={1.8} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="font-display text-xl leading-tight text-ink">{g.name}</h4>
-                  <p className="mt-0.5 text-xs text-ink-soft">
-                    {resultOf(g)}
-                    {g.passion ? ` · ${g.passion}` : ""}
-                  </p>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-ink-faint">
-                    <span>
-                      {g.completedAt ? `Achieved ${format(new Date(g.completedAt), "MMM d, yyyy")}` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => uncompleteProject(g.id)}
-                      className="underline-offset-2 hover:text-ink hover:underline"
-                    >
-                      Reopen
-                    </button>
-                  </div>
-                </div>
-              </article>
+                  Reopen
+                </button>
+              </div>
             ))}
           </div>
-        </section>
-      )}
-
-      <section>
-        <p className="mb-6 text-center text-sm text-ink-soft">
-          <span className="font-display text-3xl text-ink">{earned}</span>
-          <span className="ml-1.5 text-ink-faint">of {achievements.length} badges earned</span>
-        </p>
-        <div className="grid grid-cols-3 gap-x-3 gap-y-8">
-          {achievements.map((a) => {
-            const Icon = a.icon;
-            return (
-              <div key={a.id} className="flex flex-col items-center gap-2 text-center">
-                <div
-                  className={cn(
-                    "flex h-16 w-16 items-center justify-center rounded-full sm:h-20 sm:w-20",
-                    a.earned
-                      ? "bg-chi text-white ring-4 ring-chi-soft"
-                      : "border-[1.5px] border-dashed border-hairline-strong text-hairline-strong",
-                  )}
-                >
-                  <Icon className="h-7 w-7 sm:h-8 sm:w-8" strokeWidth={1.7} />
-                </div>
-                <div
-                  className={cn("text-xs font-semibold leading-tight", !a.earned && "text-ink-faint")}
-                >
-                  {a.name}
-                </div>
-                <div className="-mt-1 text-[10px] text-ink-faint">
-                  {a.earned ? a.hint : `${a.hint} · ${a.progress}`}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        )}
       </section>
     </div>
   );

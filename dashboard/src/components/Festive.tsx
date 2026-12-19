@@ -1,8 +1,5 @@
 import { useEffect } from "react";
-import { TreePine } from "lucide-react";
 import { useFestive } from "@/lib/use-festive";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 const BULBS = ["#e5484d", "#30a46c", "#f5b83d", "#3e83f6"];
 
@@ -47,22 +44,5 @@ export function FestiveDecor() {
         ))}
       </div>
     </div>
-  );
-}
-
-export function FestiveToggle() {
-  const { on, inSeason, toggle } = useFestive();
-  if (!inSeason) return null;
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={toggle}
-      className={cn(on ? "text-chi" : "text-ink-faint")}
-      aria-label={on ? "Turn off the Christmas theme" : "Turn on the Christmas theme"}
-      title={on ? "Christmas theme on" : "Christmas theme off"}
-    >
-      <TreePine className="h-4 w-4" />
-    </Button>
   );
 }
