@@ -24,6 +24,7 @@ import type { Project, Task } from "@/lib/dashboard-types";
 import { computeHabitStats, type DoneProject, type HabitMonth } from "@/lib/habit-stats";
 import type { DoneCounts } from "@/lib/done-counts";
 import { projectColor } from "@/lib/project-colors";
+import { TodaysReward } from "./TodaysReward";
 import { useRewards, type Reward, type RewardLevel } from "@/lib/use-rewards";
 import { useDashboard } from "@/lib/dashboard-store";
 import { useTakeaways } from "@/lib/use-takeaways";
@@ -381,16 +382,19 @@ function RewardsPage() {
     if (level !== undefined) move(String(e.active.id), level);
   };
   return (
-    <section className="relative z-[11] rounded-2xl border border-hairline-strong bg-surface p-4">
-      <h3 className="mb-3 font-display text-xl text-ink">Rewards</h3>
-      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {REWARD_LEVELS.map((l) => (
-            <RewardCard key={l.level} {...l} />
-          ))}
-        </div>
-      </DndContext>
-    </section>
+    <>
+      <TodaysReward />
+      <section className="relative z-[11] rounded-2xl border border-hairline-strong bg-surface p-4">
+        <h3 className="mb-3 font-display text-xl text-ink">Rewards</h3>
+        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {REWARD_LEVELS.map((l) => (
+              <RewardCard key={l.level} {...l} />
+            ))}
+          </div>
+        </DndContext>
+      </section>
+    </>
   );
 }
 
