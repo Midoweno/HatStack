@@ -53,6 +53,10 @@ interface Props {
   sectionBucket?: StarBucket;
   // A CHI task: no star/pin (those feed the Hats Priority view) and no hat label.
   chi?: boolean;
+  // The name stands alone, and the project shows in a tag on hover (under the
+  // name on touch screens, which can't hover). Priority view rows add the hat,
+  // since their lists mix hats.
+  quiet?: boolean;
 }
 
 const SECTION_ORDER: StarBucket[] = ["today", "priority", "future"];
@@ -100,24 +104,24 @@ function DueChipBadge({
   chip,
   large,
   className,
-  onColor,
+  tinted,
 }: {
   chip: NonNullable<ReturnType<typeof dueChipFor>>;
   large: boolean;
   className?: string;
-  // Text color class of the bar underneath; solid chips then turn white.
-  onColor?: string;
+  // On a colored block; solid chips are then white rather than ink.
+  tinted?: boolean;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide",
         large && "px-2.5 text-xs",
         chip.kind === "soon" && "border-[1.5px] border-current py-px",
-        chip.kind === "today" && (onColor ? cn("bg-white", onColor) : "bg-ink text-background"),
+        chip.kind === "today" && (tinted ? "bg-white dark:bg-white/10" : "bg-ink text-background"),
         chip.kind === "overdue" && [
           "mr-0.5 animate-due-pulse outline-2 outline-offset-2",
-          onColor ? cn("bg-white outline-white", onColor) : "bg-ink text-background outline-ink",
+          tinted ? "bg-white outline-current dark:bg-white/10" : "bg-ink text-background outline-ink",
         ],
         className,
       )}
@@ -132,76 +136,32 @@ function DueChipBadge({
   );
 }
 
-const TILE_STYLES = {
-  far: "border-ink/40 bg-surface-elevated text-ink",
-  soon: "border-2 border-ink bg-surface-elevated text-ink",
-  today: "border-ink bg-ink text-background",
-  overdue: "animate-due-pulse border-ink bg-ink text-background outline-2 outline-offset-2 outline-ink",
-} as const;
-
-// The same tile as a little calendar page. Today and late replace the month
-// in the top band so they still stand out.
-function DateTileDue({ tier, date }: { tier: keyof typeof TILE_STYLES; date: Date }) {
-  const band = tier === "today" ? "Today" : tier === "overdue" ? "Late" : format(date, "MMM");
-  // A late date from an earlier month needs the month to be readable.
-  const foot =
-    tier === "overdue" && date.getMonth() !== new Date().getMonth()
-      ? format(date, "MMM")
-      : format(date, "EEE");
-
-  return (
-    <div
-      aria-label={`Due ${format(date, "EEEE, MMMM d")}`}
-      className={cn(
-        "w-[50px] shrink-0 overflow-hidden rounded-lg border-[1.5px] text-center sm:w-[62px]",
-        TILE_STYLES[tier],
-      )}
-    >
-      <span
-        className={cn(
-          "block py-1 text-[9px] font-bold uppercase leading-none tracking-[0.12em]",
-          tier === "overdue"
-            ? "bg-chi text-white"
-            : tier === "today"
-              ? "border-b border-background/30"
-              : "bg-ink/10",
-        )}
-      >
-        {band}
-      </span>
-      <span className="mt-0.5 block font-display text-[22px] leading-tight">{format(date, "d")}</span>
-      <span className="block pb-1 text-[9px] font-semibold uppercase leading-none tracking-[0.1em] opacity-70">
-        {foot}
-      </span>
-    </div>
-  );
-}
-
-function DeadlineTile({
-  tier,
+// The countdown (or calendar date) on the right of a Priority view block.
+function DueBox({
   days,
-  sub,
+  date,
+  showDate,
+  plain,
 }: {
-  tier: keyof typeof TILE_STYLES;
   days: number;
-  sub: string;
+  date: Date;
+  showDate: boolean;
+  plain: boolean; // block without a project color
 }) {
-  const big = tier === "today" ? "TODAY" : tier === "overdue" ? `−${-days}d` : `${days}d`;
+  const overdue = days < 0;
+  const text = days === 0 ? "TODAY" : showDate ? format(date, "MMM d") : overdue ? `−${-days}d` : `${days}d`;
 
   return (
     <div
-      aria-label={`Deadline: ${big}`}
+      aria-label={showDate ? `Due ${format(date, "EEEE, MMMM d")}` : `Deadline: ${text}`}
       className={cn(
-        "w-[50px] shrink-0 rounded-lg border-[1.5px] px-0.5 py-1.5 text-center sm:w-[62px] sm:px-1",
-        TILE_STYLES[tier],
+        "w-[56px] shrink-0 rounded-md py-1 text-center text-[13px] font-semibold leading-tight",
+        plain ? "bg-ink/10" : "bg-white dark:bg-white/10",
+        overdue && "animate-due-pulse outline-2 outline-offset-1 outline-current",
       )}
     >
-      <div
-        className={cn("font-extrabold leading-none", tier === "today" ? "text-[11px]" : "text-[17px]")}
-      >
-        {big}
-      </div>
-      <span className="mt-1 block text-[9px] font-semibold leading-none opacity-70">{sub}</span>
+      {text}
+      {overdue && <span className="block text-[9px] font-bold uppercase">late</span>}
     </div>
   );
 }
@@ -215,6 +175,7 @@ export function TaskItem({
   large = false,
   sectionBucket,
   chi = false,
+  quiet = false,
 }: Props) {
   const toggleTask = useDashboard((s) => s.toggleTask);
   const updateTask = useDashboard((s) => s.updateTask);
@@ -225,7 +186,6 @@ export function TaskItem({
   const allTasks = useDashboard((s) => s.tasks);
   // The bar is drawn in the color of the task's project (or CHI goal).
   const colorProject = useDashboard((s) => s.projects.find((p) => p.id === task.projectId));
-  const barText = colorProject ? projectColor(colorProject).text : undefined;
 
   const subtasks = useMemo(
     () => allTasks.filter((t) => t.parentTaskId === task.id),
@@ -320,9 +280,17 @@ export function TaskItem({
   const showDeadlineTile = large && !task.completed && deadlineTier !== null;
   // In calendar-date mode the tile says when, so nothing on the bar counts down.
   const showDate = showDeadlineTile && dueStyle === "date";
-  const dueChip = showDate ? null : dueChipFor(days, task.completed);
-  const dueLabel = showDate ? null : label;
+  // The box already says when, unless it's counting to a series' end date.
+  const boxSaysWhen = showDeadlineTile && deadlineDate === task.dueDate;
+  const dueChip = showDate || showDeadlineTile ? null : dueChipFor(days, task.completed);
+  const dueLabel = boxSaysWhen || showDate ? null : label;
   const hatLabel = chi ? undefined : HATS.find((h) => h.id === task.hat)?.label;
+  const quietTag = [
+    colorProject && [colorProject.icon, colorProject.name].filter(Boolean).join(" "),
+    large && hatLabel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   // Up/down arrows between the Today / Priority / Future sections (Default
   // sort only — the caller passes sectionBucket only there). A moved task
@@ -433,13 +401,78 @@ export function TaskItem({
 
           <div
             className={cn(
-              "min-w-0 flex-1 rounded-full px-3 py-1.5",
-              large && "px-4 py-2",
+              "flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-3 py-1.5",
+              large && "px-3.5 py-2",
               pillColor(colorProject),
+              quiet && "relative flex-wrap gap-y-1 py-2.5",
+              quiet && colorProject && "tint-soft",
               task.completed && "opacity-50",
             )}
             aria-label={colorProject ? `Project: ${colorProject.name}` : "No project"}
           >
+            {quiet ? (
+              <>
+                {quietTag && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute -top-2 left-3 hidden max-w-[85%] truncate rounded-md px-2 py-px text-[11px] font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:hover)]:block",
+                      colorProject
+                        ? cn("text-white", projectColor(colorProject).fill)
+                        : "bg-ink text-background",
+                    )}
+                  >
+                    {quietTag}
+                  </span>
+                )}
+                {/* Takes the whole line in a narrow column; the due label drops under it. */}
+                <div className="min-w-0 flex-[1_1_9rem]">
+                  <p
+                    className={cn(
+                      "break-words text-base font-medium leading-snug",
+                      task.completed && "line-through",
+                    )}
+                  >
+                    {task.name}
+                  </p>
+                  {quietTag && (
+                    <p className="mt-0.5 truncate text-[11px] opacity-75 [@media(hover:hover)]:hidden">
+                      {quietTag}
+                    </p>
+                  )}
+                  {/* A daily task whose box counts to its end date still needs its next due day. */}
+                  {showDeadlineTile && dueLabel && (
+                    <p className={cn("mt-0.5 text-[11px]", overdue && "font-semibold")}>
+                      {dueLabel}
+                    </p>
+                  )}
+                </div>
+                {showDeadlineTile && deadlineDays !== null && deadlineDate ? (
+                  <DueBox
+                    days={deadlineDays}
+                    date={parseISO(deadlineDate)}
+                    showDate={showDate}
+                    plain={!colorProject}
+                  />
+                ) : dueChip ? (
+                  <DueChipBadge chip={dueChip} large={false} tinted={!!colorProject} />
+                ) : (
+                  days !== null &&
+                  !task.completed && (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold",
+                        colorProject ? "bg-white dark:bg-white/10" : "bg-ink/10",
+                      )}
+                    >
+                      {days}d
+                    </span>
+                  )
+                )}
+              </>
+            ) : (
+              <>
+            <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <p
                 className={cn(
@@ -456,10 +489,11 @@ export function TaskItem({
                 <DueChipBadge
                   chip={dueChip}
                   large={large}
-                  onColor={barText}
+                  tinted={!!colorProject}
                   className={large ? "hidden sm:inline-flex" : undefined}
                 />
               ) : (
+                !large &&
                 hatLabel && (
                   <span
                     className={cn(
@@ -475,10 +509,10 @@ export function TaskItem({
             </div>
             {large && dueChip && (
               <div className="mt-1 sm:hidden">
-                <DueChipBadge chip={dueChip} large onColor={barText} />
+                <DueChipBadge chip={dueChip} large tinted={!!colorProject} />
               </div>
             )}
-            {(project || dueLabel || (dueChip && hatLabel)) && (
+            {(project || dueLabel || ((dueChip || large) && hatLabel)) && (
               <div
                 className={cn(
                   "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]",
@@ -486,41 +520,38 @@ export function TaskItem({
                   !colorProject && "opacity-80",
                 )}
               >
-                {dueChip && hatLabel && (
+                {!large && dueChip && hatLabel && (
                   <span className="uppercase tracking-wide">{hatLabel}</span>
                 )}
-                {dueChip && hatLabel && project && <span className="opacity-70">·</span>}
+                {!large && dueChip && hatLabel && project && <span className="opacity-70">·</span>}
                 {project && (
                   <span className="inline-flex items-center gap-1">
                     {project.icon && <span>{project.icon}</span>}
                     <span className="truncate">{project.name}</span>
                   </span>
                 )}
-                {!dueChip && project && dueLabel && <span className="opacity-70">·</span>}
+                {large && project && hatLabel && <span className="opacity-70">·</span>}
+                {large && hatLabel && <span>{hatLabel}</span>}
+                {!dueChip && (project || (large && hatLabel)) && dueLabel && (
+                  <span className="opacity-70">·</span>
+                )}
                 {!dueChip && dueLabel && (
                   <span className={cn(overdue && "font-semibold")}>{dueLabel}</span>
                 )}
               </div>
             )}
+            </div>
+            {showDeadlineTile && deadlineDays !== null && deadlineDate && (
+              <DueBox
+                days={deadlineDays}
+                date={parseISO(deadlineDate)}
+                showDate={showDate}
+                plain={!colorProject}
+              />
+            )}
+              </>
+            )}
           </div>
-
-          {showDate && deadlineTier && deadlineDate && (
-            <DateTileDue tier={deadlineTier} date={parseISO(deadlineDate)} />
-          )}
-
-          {!showDate && showDeadlineTile && deadlineTier && deadlineDays !== null && (
-            <DeadlineTile
-              tier={deadlineTier}
-              days={deadlineDays}
-              sub={
-                deadlineDate && deadlineDate !== task.dueDate
-                  ? format(parseISO(deadlineDate), "MMM d")
-                  : deadlineTier === "overdue"
-                    ? "late"
-                    : "due"
-              }
-            />
-          )}
 
           {sectionIndex >= 0 && (
             <div

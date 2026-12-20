@@ -391,7 +391,7 @@ function Dashboard() {
                 {activeTask && (
                   <div
                     className={cn(
-                      "flex items-center rounded-full px-3 py-1.5 shadow-lg",
+                      "flex items-center rounded-[10px] px-3 py-1.5 shadow-lg",
                       pillColor(allProjects.find((p) => p.id === activeTask.projectId)),
                     )}
                   >

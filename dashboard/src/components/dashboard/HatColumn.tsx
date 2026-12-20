@@ -129,6 +129,7 @@ export function HatColumn({
                   task={t}
                   project={t.projectId ? projectById.get(t.projectId) : undefined}
                   onEdit={onEditTask}
+                  quiet
                 />
               ))}
             </div>

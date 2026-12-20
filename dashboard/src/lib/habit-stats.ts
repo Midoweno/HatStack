@@ -20,7 +20,7 @@ export interface HabitDay {
   missed: boolean; // a past day with nothing done, after you'd started
   isToday: boolean;
   isFuture: boolean;
-  projects: string[]; // projects completed that day
+  projects: DoneProject[]; // projects completed that day
 }
 
 export interface HabitMonth {
@@ -63,10 +63,23 @@ export function computeHabitStats(
   const monthStart = startOfMonth(today);
 
   const completedProjects = projects.filter((p) => p.completed && p.completedAt);
-  const completions = new Map<string, string[]>();
-  for (const p of completedProjects) {
-    const k = dayKey(new Date(p.completedAt!));
-    completions.set(k, [...(completions.get(k) ?? []), p.name]);
+  const projectsDone: DoneProject[] = completedProjects
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      project: p,
+      completedAt: p.completedAt!,
+      tasks: tasks
+        .filter((t) => t.projectId === p.id && t.completed && !t.parentTaskId)
+        .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0))
+        .map((t) => ({ id: t.id, name: t.name, completedAt: t.completedAt })),
+    }))
+    .sort((a, b) => b.completedAt - a.completedAt);
+
+  const completions = new Map<string, DoneProject[]>();
+  for (const p of projectsDone) {
+    const k = dayKey(new Date(p.completedAt));
+    completions.set(k, [...(completions.get(k) ?? []), p]);
   }
 
   // Streak counts back from today, or from yesterday if nothing's done yet
@@ -116,19 +129,6 @@ export function computeHabitStats(
       activeDays: days.filter((d) => d.active).length,
     });
   }
-
-  const projectsDone: DoneProject[] = completedProjects
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      project: p,
-      completedAt: p.completedAt!,
-      tasks: tasks
-        .filter((t) => t.projectId === p.id && t.completed && !t.parentTaskId)
-        .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0))
-        .map((t) => ({ id: t.id, name: t.name, completedAt: t.completedAt })),
-    }))
-    .sort((a, b) => b.completedAt - a.completedAt);
 
   return {
     counts,

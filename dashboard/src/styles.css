@@ -412,3 +412,90 @@
     display: none !important;
   }
 }
+
+/* Task blocks: a pastel of the project color with dark text, flipping to a deep
+   shade with light text in dark mode. --c and --h come from the .tint-* rules. */
+.tint {
+  background-color: oklch(0.835 calc(var(--c) * 0.52) var(--h));
+  color: oklch(0.31 calc(var(--c) * 0.72) var(--h));
+}
+
+:root.dark .tint {
+  background-color: oklch(0.32 calc(var(--c) * 0.45) var(--h));
+  color: oklch(0.88 calc(var(--c) * 0.4) var(--h));
+}
+
+.tint-pink {
+  --c: 0.135;
+  --h: 0;
+}
+.tint-blue {
+  --c: 0.12;
+  --h: 255;
+}
+.tint-green {
+  --c: 0.085;
+  --h: 150;
+}
+.tint-orange {
+  --c: 0.12;
+  --h: 48;
+}
+.tint-purple {
+  --c: 0.12;
+  --h: 315;
+}
+.tint-teal {
+  --c: 0.085;
+  --h: 200;
+}
+.tint-yellow {
+  --c: 0.1;
+  --h: 85;
+}
+.tint-red {
+  --c: 0.04;
+  --h: 265;
+}
+.tint-crimson {
+  --c: 0.16;
+  --h: 22;
+}
+.tint-indigo {
+  --c: 0.13;
+  --h: 275;
+}
+.tint-forest {
+  --c: 0.09;
+  --h: 160;
+}
+.tint-rust {
+  --c: 0.13;
+  --h: 35;
+}
+.tint-olive {
+  --c: 0.09;
+  --h: 115;
+}
+.tint-sky {
+  --c: 0.11;
+  --h: 230;
+}
+.tint-orchid {
+  --c: 0.15;
+  --h: 345;
+}
+.tint-stone {
+  --c: 0.015;
+  --h: 60;
+}
+
+/* The Hats task list: a paler block so the name, in full-strength ink, leads. */
+.tint.tint-soft,
+:root.dark .tint.tint-soft {
+  color: var(--ink);
+}
+
+:root:not(.dark) .tint.tint-soft {
+  background-color: oklch(0.915 calc(var(--c) * 0.3) var(--h));
+}

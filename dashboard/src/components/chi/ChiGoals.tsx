@@ -315,7 +315,7 @@ export function ChiGoals({ tasks, projects, onNewTask, onEditTask, onNewGoal, on
         {activeTask && (
           <div
             className={cn(
-              "flex items-center rounded-full px-4 py-2 shadow-lg",
+              "flex items-center rounded-[10px] px-4 py-2 shadow-lg",
               pillColor(goalById.get(activeTask.projectId ?? "")),
             )}
           >

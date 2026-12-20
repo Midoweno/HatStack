@@ -1,7 +1,8 @@
 import type { Project } from "./dashboard-types";
 
-// A task bar takes the color of its project (or CHI goal). Every shade is deep
-// enough for white text and stands out on both the light and dark backgrounds.
+// Projects (and CHI goals) each have a color. `fill` and `text` are the deep
+// shade, for dots and accents; task blocks use the softer .tint-* pairs in
+// styles.css.
 // Order matches the starting colors handed out in migration 015.
 export const PROJECT_COLORS = [
   {
@@ -108,9 +109,10 @@ export function projectColor(project: Pick<Project, "id" | "color">) {
   return PROJECT_COLORS[hash % 8];
 }
 
-// Classes for a task bar. No project = an outlined bar.
+// Classes for a task block: a pastel of the project color with dark text (deep
+// with light text in dark mode). No project = an outlined block.
 export const pillColor = (project: Pick<Project, "id" | "color"> | undefined) =>
-  project ? `${projectColor(project).fill} text-white` : "border border-ink/35 text-ink";
+  project ? `tint tint-${projectColor(project).id}` : "border border-ink/35 text-ink";
 
 // The least used color among the open projects of a space, to preselect.
 export function nextColor(projects: Project[], space: "hats" | "chi"): string {

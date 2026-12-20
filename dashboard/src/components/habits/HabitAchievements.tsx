@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { format } from "date-fns";
+import { useEffect, useMemo, useState } from "react";
+import { format, parseISO } from "date-fns";
 import {
   DndContext,
   MouseSensor,
@@ -22,8 +22,12 @@ import {
 } from "lucide-react";
 import type { Project, Task } from "@/lib/dashboard-types";
 import { computeHabitStats, type DoneProject, type HabitMonth } from "@/lib/habit-stats";
+import type { DoneCounts } from "@/lib/done-counts";
 import { projectColor } from "@/lib/project-colors";
 import { useRewards, type Reward, type RewardLevel } from "@/lib/use-rewards";
+import { useDashboard } from "@/lib/dashboard-store";
+import { useTakeaways } from "@/lib/use-takeaways";
+import { TakeawayNote } from "@/components/habits/TakeawayNote";
 import { cn } from "@/lib/utils";
 import { DonePanel, Hero } from "@/components/achievements/DonePanel";
 
@@ -42,13 +46,37 @@ const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function ProjectRow({ item }: { item: DoneProject }) {
-  const [open, setOpen] = useState(false);
+// Which finished projects are expanded to show their tasks.
+function useOpenProjects() {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Opens all of them, or closes them if they're all open already.
+  const toggle = (...ids: string[]) =>
+    setOpen((now) => {
+      const next = new Set(now);
+      const close = ids.every((id) => now.has(id));
+      for (const id of ids) {
+        if (close) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  return [open, toggle] as const;
+}
+
+function ProjectRow({
+  item,
+  open,
+  onToggle,
+}: {
+  item: DoneProject;
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
     <div className="border-t border-hairline first:border-t-0">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={onToggle}
         aria-expanded={open}
         className="flex w-full items-center gap-3 py-3 text-left"
       >
@@ -86,6 +114,7 @@ function ProjectRow({ item }: { item: DoneProject }) {
 }
 
 function ProjectsPage({ items }: { items: DoneProject[] }) {
+  const [open, toggle] = useOpenProjects();
   return (
     <div className="space-y-4">
       <Hero
@@ -101,7 +130,7 @@ function ProjectsPage({ items }: { items: DoneProject[] }) {
       {items.length > 0 && (
         <section className="rounded-2xl border border-hairline-strong bg-surface px-4">
           {items.map((p) => (
-            <ProjectRow key={p.id} item={p} />
+            <ProjectRow key={p.id} item={p} open={open.has(p.id)} onToggle={() => toggle(p.id)} />
           ))}
         </section>
       )}
@@ -109,10 +138,63 @@ function ProjectsPage({ items }: { items: DoneProject[] }) {
   );
 }
 
-function MonthCard({ month: m }: { month: HabitMonth }) {
-  const mon = m.label.split(" ")[0].slice(0, 3);
+// The "N tasks done" line under a month; tap it for the list, newest day first.
+function MonthTasks({
+  month: m,
+  tasksByDay,
+}: {
+  month: HabitMonth;
+  tasksByDay: DoneCounts["tasksByDay"];
+}) {
+  const [open, setOpen] = useState(false);
+  const days = [...m.days].reverse().filter((d) => d.count > 0);
+  if (m.things === 0) {
+    return <p className="mt-4 text-xs text-ink-faint">0 tasks done</p>;
+  }
   return (
-    <article className="rounded-2xl border border-hairline-strong bg-surface p-4 sm:p-5">
+    <div className="mt-4">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex items-center gap-1 text-xs text-ink-soft hover:text-ink"
+      >
+        {plural(m.things, "task")} done
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-2 max-h-72 space-y-3 overflow-y-auto pr-1">
+          {days.map((d) => (
+            <div key={d.key}>
+              <p className="text-[11px] font-semibold text-ink-faint">
+                {format(parseISO(d.key), "EEE, MMM d")}
+              </p>
+              <ul className="mt-1 space-y-1">
+                {(tasksByDay.get(d.key) ?? []).map((t) => (
+                  <li key={t.id} className="break-words text-sm text-ink-soft">
+                    {t.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MonthCard({
+  month: m,
+  tasksByDay,
+}: {
+  month: HabitMonth;
+  tasksByDay: DoneCounts["tasksByDay"];
+}) {
+  const [open, toggle] = useOpenProjects();
+  const done = m.days.flatMap((d) => d.projects);
+  return (
+    <article className="relative z-[11] rounded-2xl border border-hairline-strong bg-surface p-4 sm:p-5">
       <header className="flex items-baseline justify-between gap-3">
         <h3 className="font-display text-2xl text-ink">{m.label}</h3>
         <span className="shrink-0 text-sm tabular-nums text-ink">
@@ -120,80 +202,93 @@ function MonthCard({ month: m }: { month: HabitMonth }) {
         </span>
       </header>
 
-      <div className="mt-5 grid max-w-sm grid-cols-7 gap-1.5">
-        {WEEKDAYS.map((w, i) => (
-          <span key={i} className="text-center text-[10px] uppercase text-ink-faint">
-            {w}
-          </span>
-        ))}
-        {Array.from({ length: m.leadingBlanks }, (_, i) => (
-          <span key={`blank-${i}`} />
-        ))}
-        {m.days.map((d) => (
-          <span
-            key={d.key}
-            title={
-              d.projects.length > 0
-                ? `${d.key}: completed ${d.projects.join(", ")}`
-                : d.active
-                  ? `${d.key}: ${plural(d.count, "task")} done`
-                  : d.key
-            }
-            className={cn(
-              "relative flex aspect-square items-center justify-center rounded-md text-[10px] tabular-nums",
-              d.active
-                ? "bg-ink font-semibold text-background"
-                : d.isFuture
-                  ? "border border-dashed border-hairline text-ink-faint/50"
-                  : d.missed
-                    ? "border-[1.5px] border-[oklch(0.572_0.12_48)] text-[oklch(0.572_0.12_48)]"
-                    : "bg-hairline/60 text-ink-faint",
-              d.isToday && "ring-2 ring-ink/50 ring-offset-1 ring-offset-surface",
-            )}
-          >
-            {d.day}
-            {d.projects.length > 0 && (
-              <span className="absolute -right-2.5 -top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-background shadow-md ring-2 ring-surface">
-                <Trophy className="h-4 w-4" strokeWidth={2.2} />
+      <div className="mt-5 flex flex-col gap-5 sm:flex-row">
+        <div className="w-full max-w-sm sm:w-80 sm:shrink-0">
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEKDAYS.map((w, i) => (
+              <span key={i} className="text-center text-[10px] uppercase text-ink-faint">
+                {w}
               </span>
-            )}
-          </span>
-        ))}
-      </div>
+            ))}
+            {Array.from({ length: m.leadingBlanks }, (_, i) => (
+              <span key={`blank-${i}`} />
+            ))}
+            {m.days.map((d) => {
+              const Cell = d.projects.length > 0 ? "button" : "span";
+              return (
+                <Cell
+                  key={d.key}
+                  {...(d.projects.length > 0 && {
+                    type: "button" as const,
+                    onClick: () => toggle(...d.projects.map((p) => p.id)),
+                    "aria-label": `${d.key}: show ${d.projects.map((p) => p.name).join(", ")}`,
+                  })}
+                  title={
+                    d.projects.length > 0
+                      ? `${d.key}: completed ${d.projects.map((p) => p.name).join(", ")}`
+                      : d.active
+                        ? `${d.key}: ${plural(d.count, "task")} done`
+                        : d.key
+                  }
+                  className={cn(
+                    "relative flex aspect-square items-center justify-center rounded-md text-[10px] tabular-nums",
+                    d.active
+                      ? "bg-ink font-semibold text-background"
+                      : d.isFuture
+                        ? "border border-dashed border-hairline text-ink-faint/50"
+                        : d.missed
+                          ? "border-[1.5px] border-[oklch(0.572_0.12_48)] text-[oklch(0.572_0.12_48)]"
+                          : "bg-hairline/60 text-ink-faint",
+                    d.isToday && "ring-2 ring-ink/50 ring-offset-1 ring-offset-surface",
+                  )}
+                >
+                  {d.day}
+                  {d.projects.length > 0 && (
+                    <span className="absolute -right-2.5 -top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-background shadow-md ring-2 ring-surface">
+                      <Trophy className="h-4 w-4" strokeWidth={2.2} />
+                    </span>
+                  )}
+                </Cell>
+              );
+            })}
+          </div>
 
-      {m.days.some((d) => d.projects.length > 0) && (
-        // Listed too, since phones have no hover to reveal which project it was.
-        <ul className="mt-4 space-y-1">
-          {m.days.flatMap((d) =>
-            d.projects.map((name) => (
-              <li key={`${d.key}-${name}`} className="flex items-center gap-1.5 text-xs text-ink">
-                <Trophy className="h-3.5 w-3.5 shrink-0 text-ink" />
-                <span className="min-w-0 truncate">{name}</span>
-                <span className="shrink-0 text-ink-faint">
-                  · {mon} {d.day}
-                </span>
-              </li>
-            )),
+          {done.length > 0 && (
+            <div className="mt-3">
+              {done.map((p) => (
+                <ProjectRow
+                  key={p.id}
+                  item={p}
+                  open={open.has(p.id)}
+                  onToggle={() => toggle(p.id)}
+                />
+              ))}
+            </div>
           )}
-        </ul>
-      )}
 
-      <p className="mt-4 text-xs text-ink-faint">{plural(m.things, "task")} done</p>
+          <MonthTasks month={m} tasksByDay={tasksByDay} />
+        </div>
+        <TakeawayNote month={m.key} label={m.label} />
+      </div>
     </article>
   );
 }
 
 function CalendarPage({ stats }: { stats: ReturnType<typeof computeHabitStats> }) {
+  const userId = useDashboard((s) => s.userId);
+  const loadTakeaways = useTakeaways((s) => s.load);
+  // Refetched on each visit, so notes written on another device show up.
+  useEffect(() => {
+    if (userId) loadTakeaways(userId);
+  }, [userId, loadTakeaways]);
+
   return (
     <div className="space-y-5">
-      <p className="text-center text-sm text-ink-soft">
-        <span className="text-ink">
-          {plural(stats.streak, "day")} in a row · best {stats.bestStreak}.
-        </span>{" "}
-        Everyone misses a day. Just don't miss two.
+      <p className="text-center text-sm text-ink">
+        {plural(stats.streak, "day")} in a row · best {stats.bestStreak}.
       </p>
       {stats.months.map((m) => (
-        <MonthCard key={m.key} month={m} />
+        <MonthCard key={m.key} month={m} tasksByDay={stats.counts.tasksByDay} />
       ))}
     </div>
   );
@@ -313,7 +408,6 @@ export function HabitAchievements({ tasks, projects, tab, onTabChange }: Props) 
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 pt-2 text-center">
         <h2 className="font-display text-4xl text-ink">Achievements</h2>
-        <p className="mt-1 text-sm text-ink-soft">Everything you've finished, in one place.</p>
       </div>
 
       {tab === "done" && <DonePanel tone="ink" counts={stats.counts} label="tasks completed" />}

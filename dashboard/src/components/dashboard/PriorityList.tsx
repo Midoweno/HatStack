@@ -259,11 +259,12 @@ export function PriorityList({ tasks, projects, onEditTask }: Props) {
             {activeTask && (
               <div
                 className={cn(
-                  "flex items-center rounded-full px-4 py-2 shadow-lg",
+                  "flex items-center rounded-[10px] px-4 py-2 shadow-lg",
                   pillColor(projectById.get(activeTask.projectId ?? "")),
+                  projectById.has(activeTask.projectId ?? "") && "tint-soft",
                 )}
               >
-                <p className="text-base leading-snug">{activeTask.name}</p>
+                <p className="text-base font-medium leading-snug">{activeTask.name}</p>
               </div>
             )}
           </DragOverlay>
@@ -478,6 +479,7 @@ function PriorityColumn({
                   dragMode="sortable"
                   sectionBucket={id}
                   large
+                  quiet
                 />
               ))}
             </div>
